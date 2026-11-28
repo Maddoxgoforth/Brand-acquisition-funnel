@@ -123,8 +123,10 @@ export const TIMED_STATUSES: readonly StatusId[] = ["appointment", "callback"];
 // Ids are stored on each close, so they stay "monthly" / "yearly" even
 // though the plans' names changed (owner, Nov 12 2026): "yearly" is Base44's
 // Starter Yearly plan, "builder_yearly" the Builder Yearly plan added then.
+// Amounts apply to NEW closes; each lead keeps the close_amount saved when it
+// closed. Builder Monthly was $225 until Nov 28 2026 (owner).
 export const CLOSE_PLANS = [
-  { id: "monthly", label: "Builder Monthly", amount: 225 },
+  { id: "monthly", label: "Builder Monthly", amount: 250 },
   { id: "yearly", label: "Starter Yearly", amount: 250 },
   { id: "builder_yearly", label: "Builder Yearly", amount: 475 },
 ] as const;

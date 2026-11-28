@@ -32,6 +32,8 @@ export const PLAN_LABEL: Record<PlanKey, [string, string]> = {
 // links" page, Nov 16 2026). Used to tell the plan from the payout when the
 // event doesn't name it.
 const OWNER_PAYOUT: Partial<Record<number, PlanKey>> = { 225: "builder_monthly", 250: "starter_yearly", 475: "builder_yearly" };
+// Since Nov 28 2026 Builder Monthly also pays $250 (225 = sales before that),
+// so at $250 the billing period decides, see readEvent.
 
 export const LINK_BASES = [
   { label: "Base44", url: "https://re.aistorebuilder.com/base44" },
@@ -247,6 +249,7 @@ export function readEvent(body: Json, eventName = "") {
   const yearly = /year|annual/.test(billingText || planText);
   const amount = Math.abs(payout);
   if (tier) planKey = `${tier}_${yearly ? "yearly" : "monthly"}` as PlanKey;
+  else if (amount === 250 && /month/.test(billingText)) planKey = "builder_monthly";
   else if (OWNER_PAYOUT[amount]) planKey = OWNER_PAYOUT[amount]!;
   else if (billingText) planKey = yearly ? (amount >= 400 ? "builder_yearly" : "starter_yearly") : amount > 0 ? "builder_monthly" : "starter_monthly";
   const country = pick(pairs, (k) => ["country", "countrycode", "customercountry"].includes(k)).slice(0, 60);

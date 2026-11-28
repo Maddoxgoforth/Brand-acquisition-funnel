@@ -97,7 +97,7 @@ export default function Analytics({
         <section>
           <h2 className="text-lg font-extrabold">💰 Cash collected</h2>
           <p className="text-sm text-muted">
-            What your closes made you during {inRange}: {money(PRICE.monthly)} per Builder Monthly,{" "}
+            What your closes made you during {inRange}. New closes pay {money(PRICE.monthly)} per Builder Monthly,{" "}
             {money(PRICE.yearly)} per Starter Yearly, {money(PRICE.builder_yearly)} per Builder Yearly.
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -112,19 +112,19 @@ export default function Analytics({
               chart={{ metric: "closes" }}
               label="Builder Monthly closes"
               value={String(current.revenue.closes.monthly)}
-              detail={`${current.revenue.closes.monthly} × ${money(PRICE.monthly)} = ${money(current.revenue.monthlyAmount)}`}
+              detail={`${money(current.revenue.monthlyAmount)} collected`}
             />
             <StatCard
               chart={{ metric: "closes" }}
               label="Starter Yearly closes"
               value={String(current.revenue.closes.yearly)}
-              detail={`${current.revenue.closes.yearly} × ${money(PRICE.yearly)} = ${money(current.revenue.yearlyAmount)}`}
+              detail={`${money(current.revenue.yearlyAmount)} collected`}
             />
             <StatCard
               chart={{ metric: "closes" }}
               label="Builder Yearly closes"
               value={String(current.revenue.closes.builderYearly)}
-              detail={`${current.revenue.closes.builderYearly} × ${money(PRICE.builder_yearly)} = ${money(current.revenue.builderYearlyAmount)}`}
+              detail={`${money(current.revenue.builderYearlyAmount)} collected`}
             />
             <StatCard
               label="Avg per close"

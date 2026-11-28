@@ -581,7 +581,7 @@ linked from any public page and is `noindex`.
   Only team members' closes count (`closed_by_id`); the owner's own closes
   never earn commission or fill a bounty.
   - *Plans* (`CLOSE_PLANS`, owner Nov 12 2026): Base44 plans. Stored ids
-    stay as they were: `monthly` = **Builder Monthly** ($225 to Maddox),
+    stay as they were: `monthly` = **Builder Monthly** ($250 to Maddox since Nov 28 2026, $225 before; past closes keep their saved amount),
     `yearly` = **Starter Yearly** ($250), `builder_yearly` = **Builder
     Yearly** ($475, team commission $100 by default via the
     `crm_commission_rates.builder_yearly` column). The close dialog asks
@@ -980,7 +980,7 @@ Built for running Meta ads to the free course (owner's request, Oct 2026).
   sent by `/api/free-course-lead` with the same event id as the browser Lead
   (Meta de-duplicates). When an opt-in moves to Closed in the CRM (the
   close = they signed up for Base44 with the affiliate link on the call),
-  `updateLead` sends Purchase (`META_PURCHASE_VALUE`, default 225 USD).
+  `updateLead` sends Purchase (`META_PURCHASE_VALUE`, default 250 USD).
   Appointment scheduled is only a callback for leads who couldn't set up on
   the first call, so it is never sent to the ad platforms (owner, Nov 9), event id `<lead id>-<status>` so
   repeats don't double count. Email/phone/name are SHA-256 hashed. Use

@@ -802,7 +802,7 @@ async function reportStageToAdPlatforms(id: string, status: StatusId) {
     const found = await getLeadForTracking(id);
     if (!found || !isOptInSource(found.lead.source)) return;
     const { lead, attribution } = found;
-    const value = lead.closeAmount ?? Number(process.env.META_PURCHASE_VALUE || 225);
+    const value = lead.closeAmount ?? Number(process.env.META_PURCHASE_VALUE || 250);
     await sendMetaEvent({
       name,
       eventId: `${lead.id}-${status}`,
@@ -1263,6 +1263,9 @@ export async function getStats(
     monthly: number;
     yearly: number;
     builder_yearly: number;
+    monthly_amount: number;
+    yearly_amount: number;
+    builder_yearly_amount: number;
     amount: number;
     from_booked: number;
   }>(
@@ -1273,6 +1276,9 @@ export async function getStats(
        count(*) FILTER (WHERE close_plan = 'monthly')::int AS monthly,
        count(*) FILTER (WHERE close_plan = 'yearly')::int AS yearly,
        count(*) FILTER (WHERE close_plan = 'builder_yearly')::int AS builder_yearly,
+       coalesce(sum(close_amount) FILTER (WHERE close_plan = 'monthly'), 0)::int AS monthly_amount,
+       coalesce(sum(close_amount) FILTER (WHERE close_plan = 'yearly'), 0)::int AS yearly_amount,
+       coalesce(sum(close_amount) FILTER (WHERE close_plan = 'builder_yearly'), 0)::int AS builder_yearly_amount,
        coalesce(sum(close_amount), 0)::int AS amount,
        count(*) FILTER (WHERE EXISTS (
          SELECT 1 FROM crm_events e WHERE e.lead_id = crm_leads.id AND e.type = 'status'
@@ -1432,13 +1438,12 @@ export async function getStats(
     };
   }
 
-  const amountOf = (plan: ClosePlan) => CLOSE_PLANS.find((p) => p.id === plan)!.amount;
   const revenue: Revenue = {
     total: totalClose?.amount ?? 0,
     closes,
-    monthlyAmount: closes.monthly * amountOf("monthly"),
-    yearlyAmount: closes.yearly * amountOf("yearly"),
-    builderYearlyAmount: closes.builderYearly * amountOf("builder_yearly"),
+    monthlyAmount: totalClose?.monthly_amount ?? 0,
+    yearlyAmount: totalClose?.yearly_amount ?? 0,
+    builderYearlyAmount: totalClose?.builder_yearly_amount ?? 0,
     byCloser: closerRows
       .map((r) => ({ name: r.name || (r.id === "owner" ? "Owner" : "Unknown"), closes: split(r), amount: r.amount }))
       .sort((a, b) => b.amount - a.amount),
