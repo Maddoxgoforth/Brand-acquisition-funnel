@@ -7,7 +7,7 @@ import { sendTikTokEvent } from "@/lib/tiktok";
 
 import { query } from "./db";
 import { moveDueCheckins } from "./customers";
-import { giveDueStrikes } from "./kpis";
+import { giveDueStrikes, optInsWaiting } from "./kpis";
 import { closerCosts } from "./pay";
 import {
   ANSWERED_STATUS_IDS,
@@ -859,7 +859,26 @@ async function markFirstContact(id: string) {
   );
 }
 
-export async function recordCall(id: string, callSid: string, actor: Actor | null) {
+// A Twilio moment of a dialer call (ringing, answered, ended), saved on its
+// "call" event. The first one of each kind is kept. Used by the KPI rules.
+export async function markCallMoment(callSid: string, key: "ringAt" | "answeredAt" | "endAt", at: string) {
+  await query(
+    `UPDATE crm_events SET data = jsonb_build_object($2::text, $3::text) || data
+     WHERE type = 'call' AND data->>'callSid' = $1`,
+    [callSid, key, at]
+  );
+}
+
+export async function recordCall(id: string, callSid: string, actor: Actor | null, waitingCheck = false) {
+  // Past leads don't count for the dial KPI while new opt-ins are waiting.
+  // Never let this check get in the way of the call itself.
+  const waiting =
+    waitingCheck && actor
+      ? await optInsWaiting(actor.id).catch((e) => {
+          console.error("KPI opt-in check failed", e);
+          return 0;
+        })
+      : 0;
   await markFirstContact(id);
   await query(
     `UPDATE crm_leads
@@ -870,7 +889,7 @@ export async function recordCall(id: string, callSid: string, actor: Actor | nul
      WHERE id = $1`,
     [id, callSid || null, actor?.id ?? "unknown", actor?.name ?? "Someone"]
   );
-  await addEvent(id, "call", { callSid }, actor);
+  await addEvent(id, "call", { callSid, ...(waiting > 0 ? { optInsWaiting: String(waiting) } : {}) }, actor);
   // The first person to call a lead claims it.
   if (actor) {
     const claimed = await query(

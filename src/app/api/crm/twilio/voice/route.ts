@@ -1,4 +1,4 @@
-import { canAccess } from "@/lib/crm/constants";
+import { canAccess, isOptInSource } from "@/lib/crm/constants";
 import { getLead, recordCall } from "@/lib/crm/leads";
 import {
   callerFromIdentity,
@@ -68,7 +68,12 @@ export async function POST(request: Request) {
       const member = await getActiveMember(caller.actorId);
       if (member) actor = { id: member.id, name: member.name };
     }
-    await recordCall(lead.id, params.CallSid ?? "", actor);
+    await recordCall(
+      lead.id,
+      params.CallSid ?? "",
+      actor,
+      !isOptInSource(lead.source) && Boolean(caller?.access.applications)
+    );
 
     // Twilio reports when the lead picks up and when the call ends, so the
     // CRM can show who's on the phone with them (see call-status).
@@ -80,7 +85,7 @@ export async function POST(request: Request) {
       `<Dial callerId="${escapeXml(process.env.TWILIO_PHONE_NUMBER!)}" answerOnBridge="true" ` +
         `record="record-from-answer-dual" recordingStatusCallback="${recordingUrl}" ` +
         `recordingStatusCallbackEvent="completed" recordingStatusCallbackMethod="POST">` +
-        `<Number statusCallbackEvent="answered completed" statusCallback="${statusUrl}" statusCallbackMethod="POST">` +
+        `<Number statusCallbackEvent="ringing answered completed" statusCallback="${statusUrl}" statusCallbackMethod="POST">` +
         `${escapeXml(lead.phoneE164)}</Number></Dial>`
     );
   } catch (error) {

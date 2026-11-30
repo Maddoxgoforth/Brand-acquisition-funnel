@@ -727,6 +727,16 @@ removed). Strikes expire 30 days after given; 3 active = "fired" flag (the
 owner deactivates the account himself). Owner can remove (excuse), restore,
 or add strikes. Members see only their own card. `giveDueStrikes` runs from
 the board refresh (at most every 10 min) and the KPI page.
+From Nov 30 2026 (`countRulesFrom`, owner Nov 29) a dial counts only if it
+connected or rang 15+ s (`ringAt`/`answeredAt`/`endAt` saved on the call
+event by `twilio/call-status`), and a past lead counts only if no opt-in
+5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
+the event). Earlier days keep the old count. Talk time: 10 min/day on calls
+of 30+ s (from recordings), shown but gives no strikes. Owner-only flag for
+5+ different people dialed within 60 s (`findBursts`, last 7 days).
+Clicking a name opens their KPI analytics (`kpiProfile.ts`, `KpiProfile.tsx`,
+`/api/crm/kpis/[id]`): lead lists, call lengths, stages, outcomes, hours, days,
+every call with its recording. Owner: anyone; members: only themselves.
 
 **Opt-in limit per IP** (owner, Nov 24 2026). `/api/free-course-lead` accepts
 at most 3 opt-ins per IP per hour (`allowOptInFromIp`, table

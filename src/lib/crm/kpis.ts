@@ -1,10 +1,17 @@
 import "server-only";
 
+import { OPT_IN_SOURCES } from "./constants";
 import { query } from "./db";
 
 // Closer KPIs and strikes (owner, Nov 24 2026).
 //  - Daily: 50 different people dialed every day, weekends included (Eastern
 //    time; owner, Nov 24 2026). Missing it = 1 strike.
+//    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
+//    picked up (person or voicemail) or it rang 15+ seconds, and a past lead
+//    only counts if no new opt-in was waiting to be called at that moment.
+//  - Talk time: minutes a day on calls that lasted 30+ seconds. Shown, no
+//    strikes (owner hasn't asked for any).
+//  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
 //  - Plan mix: at least 30% yearly plans (Starter Yearly or Builder Yearly)
 //    over each closer's last 10 closes. Checked when a week ends (Sunday,
 //    Eastern) if they closed something that week; under 30% = 1 strike.
@@ -20,13 +27,76 @@ export const KPI = {
   mixWindow: 10,
   strikeDays: 30,
   strikesToFire: 3,
+  countRulesFrom: "2026-11-30",
+  minRingSeconds: 15,
+  optInGraceMinutes: 5,
+  talkMinutesPerDay: 10,
+  talkMinCallSeconds: 30,
+  burstPeople: 5,
+  burstSeconds: 60,
 } as const;
 
 const TZ = "America/New_York";
 // A "dial" = a different person called that day (owner, Nov 24 2026): calling
 // the same person twice counts once. Same phone number on two leads = one
 // person.
-const PEOPLE_DIALED = "count(DISTINCT coalesce(l.phone_e164, e.lead_id::text))::int";
+export const PERSON = "coalesce(l.phone_e164, e.lead_id::text)";
+// ringAt / answeredAt / endAt come from Twilio (call-status); optInsWaiting
+// is saved by recordCall when a past lead is dialed. A call Twilio never
+// reported back on gets the benefit of the doubt after 10 minutes.
+const CONNECTED_OR_RANG = `(e.data ? 'answeredAt' OR e.data ? 'recordingSid'
+  OR coalesce(extract(epoch FROM (e.data->>'endAt')::timestamptz - (e.data->>'ringAt')::timestamptz) >= ${KPI.minRingSeconds}, false)
+  OR (NOT e.data ? 'endAt' AND e.created_at < now() - interval '10 minutes'))`;
+export const COUNTS = `(e.created_at < ('${KPI.countRulesFrom}'::date)::timestamp AT TIME ZONE 'America/New_York'
+  OR (${CONNECTED_OR_RANG} AND coalesce((e.data->>'optInsWaiting')::int, 0) = 0))`;
+const PEOPLE_DIALED = `count(DISTINCT ${PERSON}) FILTER (WHERE ${COUNTS})::int`;
+
+// New opt-ins (last 7 days) nobody has called yet, past the grace period, that this person
+// could call (not claimed by someone else).
+export async function optInsWaiting(userId: string | null): Promise<number> {
+  const rows = await query<{ n: number }>(
+    // Not first_contact_at: db.ts refills it from older calls, so someone who
+    // opts in again can look called. Moving a lead to a No answer column
+    // without calling doesn't clear it either.
+    `SELECT count(*)::int AS n FROM crm_leads l
+     WHERE l.source = ANY($1::text[]) AND l.status IN ('new', 'no_answer', 'no_answer_2', 'no_answer_3')
+       AND l.phone_e164 IS NOT NULL AND l.blocked_at IS NULL
+       AND (l.claimed_by_id IS NULL OR l.claimed_by_id = $2::text)
+       AND coalesce(l.last_opt_in_at, l.created_at) < now() - make_interval(mins => $3::int)
+       AND coalesce(l.last_opt_in_at, l.created_at) > now() - interval '7 days'
+       AND NOT EXISTS (
+         SELECT 1 FROM crm_events e WHERE e.lead_id = l.id AND e.type IN ('call', 'inbound')
+           AND e.actor_id IS NOT NULL AND e.created_at >= coalesce(l.last_opt_in_at, l.created_at))`,
+    [OPT_IN_SOURCES as unknown as string[], userId, KPI.optInGraceMinutes]
+  );
+  return rows[0]?.n ?? 0;
+}
+
+export type Burst = { start: string; end: string; people: number; connected: number };
+
+// Runs of calls where `burstPeople`+ different people were dialed within
+// `burstSeconds`. Overlapping runs are merged into one.
+export function findBursts(calls: { at: number; person: string; connected: boolean }[]): Burst[] {
+  const sorted = [...calls].sort((a, b) => a.at - b.at);
+  const runs: [number, number][] = [];
+  let from = 0;
+  for (let to = 0; to < sorted.length; to++) {
+    while (sorted[to].at - sorted[from].at > KPI.burstSeconds * 1000) from++;
+    if (new Set(sorted.slice(from, to + 1).map((c) => c.person)).size < KPI.burstPeople) continue;
+    const prev = runs[runs.length - 1];
+    if (prev && from <= prev[1]) prev[1] = to;
+    else runs.push([from, to]);
+  }
+  return runs.map(([a, b]) => {
+    const run = sorted.slice(a, b + 1);
+    return {
+      start: new Date(run[0].at).toISOString(),
+      end: new Date(run[run.length - 1].at).toISOString(),
+      people: new Set(run.map((c) => c.person)).size,
+      connected: new Set(run.filter((c) => c.connected).map((c) => c.person)).size,
+    };
+  });
+}
 const YEARLY_PLANS = ["yearly", "builder_yearly"];
 
 export type Strike = {
@@ -43,7 +113,12 @@ export type Strike = {
 export type KpiPerson = {
   userId: string;
   name: string;
-  dialsToday: number;
+  dialsToday: number; // dials that count
+  dialedToday: number; // everyone dialed, counted or not
+  talkToday: number; // seconds
+  talkYesterday: number;
+  optInsWaiting: number;
+  bursts: Burst[]; // owner only, last 7 days
   dialsYesterday: number | null; // null when yesterday wasn't a workday
   weekDays: { date: string; dials: number; workday: boolean; future: boolean }[];
   mix: { yearly: number; closes: number; share: number | null };
@@ -52,8 +127,8 @@ export type KpiPerson = {
 };
 
 // Today's date in Eastern time, as YYYY-MM-DD.
-function etToday() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+function etToday(at = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(at);
 }
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -77,11 +152,12 @@ let lastSweep = 0;
 export async function giveDueStrikes(force = false) {
   if (!force && Date.now() - lastSweep < 10 * 60_000) return;
   lastSweep = Date.now();
-  const today = etToday();
+  // A day is judged 15 minutes after it ends, so its last calls have ended.
+  const today = etToday(new Date(Date.now() - 15 * 60_000));
   if (today <= KPI.start) return;
 
   // Missed dial days: every day from the start (or the day they joined)
-  // through yesterday with fewer than 75 dials.
+  // through yesterday with too few dials that count.
   await query(
     `WITH days AS (
        SELECT d::date AS d FROM generate_series($1::date, $2::date - 1, interval '1 day') d
@@ -96,7 +172,7 @@ export async function giveDueStrikes(force = false) {
      )
      INSERT INTO crm_strikes (user_id, kind, period, reason)
      SELECT p.id, 'dials', days.d::text,
-            coalesce(x.n, 0) || ' dials on ' || to_char(days.d, 'Dy Mon FMDD') || ' (needs ' || $3::int || ')'
+            coalesce(x.n, 0) || ' dials that count on ' || to_char(days.d, 'Dy Mon FMDD') || ' (needs ' || $3::int || ')'
      FROM people p CROSS JOIN days
      LEFT JOIN dials x ON x.actor_id = p.id::text AND x.d = days.d
      WHERE days.d > p.joined AND coalesce(x.n, 0) < $3::int
@@ -149,8 +225,8 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
   const monday = mondayOf(today);
   const yesterday = addDays(today, -1);
 
-  const people = await query<{ id: string; name: string }>(
-    `SELECT id::text AS id, name FROM crm_users
+  const people = await query<{ id: string; name: string; apps: boolean }>(
+    `SELECT id::text AS id, name, can_applications AS apps FROM crm_users
      WHERE status = 'active' AND can_dial AND ($1::text IS NULL OR id::text = $1)
      ORDER BY name`,
     [onlyUserId]
@@ -159,8 +235,11 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
   const ids = people.map((p) => p.id);
 
   const [dials, closes, strikes] = await Promise.all([
-    query<{ actor_id: string; d: string; n: number }>(
-      `SELECT e.actor_id, to_char((e.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS d, ${PEOPLE_DIALED} AS n
+    query<{ actor_id: string; d: string; n: number; dialed: number; talk: number }>(
+      `SELECT e.actor_id, to_char((e.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS d, ${PEOPLE_DIALED} AS n,
+         count(DISTINCT ${PERSON})::int AS dialed,
+         coalesce(sum((e.data->>'recordingSeconds')::int)
+           FILTER (WHERE (e.data->>'recordingSeconds')::int >= ${KPI.talkMinCallSeconds}), 0)::int AS talk
        FROM crm_events e LEFT JOIN crm_leads l ON l.id = e.lead_id
        WHERE e.type = 'call' AND e.actor_id = ANY($1::text[])
          AND e.created_at >= ($2::date)::timestamp AT TIME ZONE '${TZ}'
@@ -188,6 +267,18 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
 
   const count = (id: string, d: string) => dials.find((x) => x.actor_id === id && x.d === d)?.n ?? 0;
   const iso = (v: string | Date) => new Date(v).toISOString();
+  const onDay = (id: string, d: string) => dials.find((x) => x.actor_id === id && x.d === d);
+  const waiting = new Map(await Promise.all(ids.map(async (id) => [id, await optInsWaiting(id)] as const)));
+  const recent =
+    onlyUserId === null
+      ? await query<{ actor_id: string; at: string | Date; person: string; connected: boolean }>(
+          `SELECT e.actor_id, e.created_at AS at, ${PERSON} AS person,
+             (e.data ? 'answeredAt' OR e.data ? 'recordingSid') AS connected
+           FROM crm_events e LEFT JOIN crm_leads l ON l.id = e.lead_id
+           WHERE e.type = 'call' AND e.actor_id = ANY($1::text[]) AND e.created_at > now() - interval '7 days'`,
+          [ids]
+        )
+      : [];
 
   return {
     rules: KPI,
@@ -214,6 +305,15 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
         userId: p.id,
         name: p.name,
         dialsToday: count(p.id, today),
+        dialedToday: onDay(p.id, today)?.dialed ?? 0,
+        talkToday: onDay(p.id, today)?.talk ?? 0,
+        talkYesterday: onDay(p.id, yesterday)?.talk ?? 0,
+        optInsWaiting: p.apps ? (waiting.get(p.id) ?? 0) : 0,
+        bursts: findBursts(
+          recent
+            .filter((c) => c.actor_id === p.id)
+            .map((c) => ({ at: new Date(c.at).getTime(), person: c.person, connected: c.connected }))
+        ).reverse(),
         dialsYesterday: isWorkday(yesterday) ? count(p.id, yesterday) : null,
         weekDays: Array.from({ length: 7 }, (_, i) => {
           const d = addDays(monday, i);

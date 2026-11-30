@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { crmFetch } from "./api";
+import KpiProfile from "./KpiProfile";
 
 // Closer KPIs and strikes (owner, Nov 24 2026). GET/POST /api/crm/kpis.
 type Strike = {
@@ -19,6 +20,11 @@ type Person = {
   userId: string;
   name: string;
   dialsToday: number;
+  dialedToday: number;
+  talkToday: number;
+  talkYesterday: number;
+  optInsWaiting: number;
+  bursts: { start: string; end: string; people: number; connected: number }[];
   dialsYesterday: number | null;
   weekDays: { date: string; dials: number; workday: boolean; future: boolean }[];
   mix: { yearly: number; closes: number; share: number | null };
@@ -26,7 +32,8 @@ type Person = {
   strikes: Strike[];
 };
 type Report = {
-  rules: { start: string; dialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number };
+  rules: { start: string; dialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number;
+    countRulesFrom: string; minRingSeconds: number; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; burstPeople: number };
   today: string;
   people: Person[];
 };
@@ -34,11 +41,17 @@ type Report = {
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const weekday = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+const etTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", {
+    timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
 const KIND = { dials: "Dials", plan_mix: "Plan mix", manual: "Added by owner" } as const;
 
 export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: (e: unknown) => void }) {
   const [data, setData] = useState<Report | null>(null);
   const [showOld, setShowOld] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     crmFetch<Report>("/api/crm/kpis").then(setData).catch(onError);
@@ -59,6 +72,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
     }
   }
 
+  if (openId) return <KpiProfile userId={openId} onBack={() => setOpenId(null)} onError={onError} />;
   if (!data) return <p className="p-8 text-sm text-muted">Loading…</p>;
   const r = data.rules;
   const started = data.today >= r.start;
@@ -68,17 +82,30 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
       <div>
         <h1 className="text-2xl font-extrabold">🎯 KPIs</h1>
         <p className="text-sm text-muted">
-          Miss a KPI and you get a strike. Strikes expire after {r.strikeDays} days.{" "}
+          Miss the daily dials or plan mix and you get a strike. Strikes expire after {r.strikeDays} days.{" "}
           <strong className="text-foreground">{r.strikesToFire} active strikes = fired.</strong>
           {!started ? ` Starts ${day(`${r.start}T12:00:00Z`)}.` : ""}
         </p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-2xl border border-border bg-background p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-muted">Daily</p>
           <p className="mt-1 text-lg font-extrabold">{r.dialsPerDay} different people dialed every day</p>
-          <p className="text-sm text-muted">Every day including weekends, Eastern time. Calling the same person twice counts once; answered or not doesn&apos;t matter.</p>
+          <p className="text-sm text-muted">Every day including weekends, Eastern time. Calling the same person twice counts once.</p>
+          <p className="mt-2 text-sm text-muted">
+            {data.today < r.countRulesFrom ? `From ${day(`${r.countRulesFrom}T12:00:00Z`)}, a` : "A"} dial only counts if it
+            connects or rings at least {r.minRingSeconds} seconds. Past leads only count when every new opt-in has been
+            called {`(opt-ins under ${r.optInGraceMinutes} minutes old don't block them).`}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border bg-background p-5">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted">Talk time</p>
+          <p className="mt-1 text-lg font-extrabold">{r.talkMinutesPerDay} minutes of talk time every day</p>
+          <p className="text-sm text-muted">
+            Only calls of {r.talkMinCallSeconds}+ seconds count, so quick hang-ups and short voicemails don&apos;t. No strike
+            for missing this one.
+          </p>
         </div>
         <div className="rounded-2xl border border-border bg-background p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-muted">Plan mix</p>
@@ -106,7 +133,13 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
             className={`rounded-2xl border p-5 ${fired ? "border-danger bg-danger/5" : "border-border bg-background"}`}
           >
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-extrabold">{p.name || "Team member"}</h2>
+              <button
+                type="button"
+                className="text-lg font-extrabold hover:text-accent hover:underline"
+                onClick={() => setOpenId(p.userId)}
+              >
+                {p.name || "Team member"} <span className="text-sm font-bold text-accent">📊 View stats →</span>
+              </button>
               <span className="flex gap-1" title={`${p.activeStrikes} active strike${p.activeStrikes === 1 ? "" : "s"}`}>
                 {Array.from({ length: r.strikesToFire }, (_, i) => (
                   <span
@@ -141,7 +174,28 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
               ) : null}
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {p.optInsWaiting > 0 && data.today >= r.countRulesFrom ? (
+              <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                {`☎️ ${p.optInsWaiting} new opt-in${p.optInsWaiting === 1 ? "" : "s"} waiting to be called. Past leads don't count until ${p.optInsWaiting === 1 ? "it's" : "they're"} called.`}
+              </p>
+            ) : null}
+            {isOwner && p.bursts.length ? (
+              <div className="mt-3 rounded-xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm">
+                <p className="font-bold text-danger">
+                  🚩 Quick dialing: {r.burstPeople}+ different people within a minute (last 7 days, only you see this)
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {p.bursts.map((b) => (
+                    <li key={b.start}>
+                      {etTime(b.start)} ET: {b.people} people in{" "}
+                      {clock(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 1000))}, {b.connected} connected
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <div className="mt-4 grid gap-4 md:grid-cols-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">Dials today</p>
                 <p className="mt-1 text-2xl font-extrabold">
@@ -154,9 +208,28 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
                     style={{ width: `${pct}%` }}
                   />
                 </div>
+                {p.dialedToday > p.dialsToday ? (
+                  <p className="mt-1 text-xs font-bold text-amber-700">
+                    {`${p.dialedToday - p.dialsToday} of ${p.dialedToday} people dialed don't count`}
+                  </p>
+                ) : null}
                 {p.dialsYesterday !== null ? (
                   <p className="mt-1 text-xs text-muted">Yesterday: {p.dialsYesterday}</p>
                 ) : null}
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted">Talk time today</p>
+                <p className={`mt-1 text-2xl font-extrabold ${p.talkToday >= r.talkMinutesPerDay * 60 ? "text-emerald-600" : ""}`}>
+                  {clock(p.talkToday)}
+                  <span className="text-base text-muted"> / {r.talkMinutesPerDay}:00</span>
+                </p>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-border">
+                  <div
+                    className={`h-full ${p.talkToday >= r.talkMinutesPerDay * 60 ? "bg-emerald-500" : "bg-accent"}`}
+                    style={{ width: `${Math.min(100, (p.talkToday / (r.talkMinutesPerDay * 60)) * 100)}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-muted">Yesterday: {clock(p.talkYesterday)}</p>
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">This week</p>
