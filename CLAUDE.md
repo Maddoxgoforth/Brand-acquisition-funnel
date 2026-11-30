@@ -607,6 +607,8 @@ linked from any public page and is `noindex`.
     commission by type, paid out, owed (all time); click a person for every
     commission line and their full activity feed from `crm_events`.
 
+- **Past leads order** (owner, Nov 30 2026; `pastLeadOrder.ts`): To dial shows
+  applicants who said they're 18+ or have a job first, then the rest by `seq`.
 - **Voicemail never counts as an answer** (owner, Nov 29 2026;
   `answered.ts`): `PERSON_ANSWERED` per call (length + next column),
   `leadAnswered` per lead, used by answer rates, KPIs, talk time and graphs.

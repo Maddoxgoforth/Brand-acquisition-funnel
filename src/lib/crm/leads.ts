@@ -6,6 +6,7 @@ import { sendMetaEvent } from "@/lib/meta";
 import { sendTikTokEvent } from "@/lib/tiktok";
 
 import { leadAnswered } from "./answered";
+import { PAST_LEAD_ORDER } from "./pastLeadOrder";
 import { query } from "./db";
 import { moveDueCheckins } from "./customers";
 import { giveDueStrikes, optInsWaiting } from "./kpis";
@@ -289,12 +290,12 @@ export async function listLeads(source: SourceId): Promise<Lead[]> {
   await giveDueStrikes().catch((e) => console.error("KPI strikes failed", e));
   await moveDueCheckins().catch((e) => console.error("Customer check-ins failed", e));
   // New applications show newest first (call them while they're warm). The
-  // hand-filled dial lists show in the order the leads were added, so the
-  // first ones you put in are the first ones to call.
+  // past leads show 18+ / has-a-job applicants first (pastLeadOrder.ts), then
+  // the rest in the order they were added.
   const order =
     isOptInSource(source)
       ? "coalesce(last_opt_in_at, created_at) DESC, seq DESC"
-      : "seq ASC";
+      : PAST_LEAD_ORDER;
   const rows = await query<LeadRow>(
     `SELECT * FROM crm_leads WHERE source = $1 ORDER BY ${order}`,
     [source]
