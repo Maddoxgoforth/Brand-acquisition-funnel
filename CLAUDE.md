@@ -1028,6 +1028,11 @@ Built for running Meta ads to the free course (owner's request, Oct 2026).
   contact email `CONTACT_EMAIL` there). Plain-English drafts, not lawyer
   reviewed.
 
+- **Text (SMS) consent** (owner, Nov 30 2026, for Twilio A2P): optional,
+  unticked box in `FreeCourseCta`; the lead API saves `SMS_CONSENT` with a
+  server timestamp and wording version. Never pre-tick or require it, and only
+  ever text leads that have it. No sending code exists yet.
+
 ## What's intentionally not built yet
 
 - Google Ads / YouTube conversion tracking — only Meta and TikTok are wired

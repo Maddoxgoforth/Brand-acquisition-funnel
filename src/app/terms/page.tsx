@@ -53,6 +53,22 @@ export default function Terms() {
           ),
         },
         {
+          heading: "Text messages",
+          body: (
+            <p>
+              If you tick the optional text message box on our form, {BUSINESS} (Brand Acquisition) will text you
+              follow-ups and offers about your free course and our coaching programs. You must be 18 or older.
+              Message frequency varies, up to 8 per month. Message and data rates may apply. Reply STOP to opt out or
+              HELP for help, or email {CONTACT_EMAIL}. Carriers are not liable for delayed or undelivered messages.
+              Consent is not a condition of any purchase. See our{" "}
+              <a className="text-accent underline" href="/privacy">
+                Privacy Policy
+              </a>
+              .
+            </p>
+          ),
+        },
+        {
           heading: "Payments and refunds",
           body: (
             <p>

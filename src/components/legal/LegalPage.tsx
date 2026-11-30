@@ -5,7 +5,7 @@ import Footer from "@/components/sections/Footer";
 // set up a business inbox.
 export const CONTACT_EMAIL = "goforthkmaddox@gmail.com";
 export const BUSINESS = "Mad Media LLC";
-export const UPDATED = "October 26, 2026";
+export const UPDATED = "November 30, 2026";
 
 export default function LegalPage({
   title,
