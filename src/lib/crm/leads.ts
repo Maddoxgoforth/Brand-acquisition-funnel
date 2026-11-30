@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 import { sendMetaEvent } from "@/lib/meta";
 import { sendTikTokEvent } from "@/lib/tiktok";
 
+import { leadAnswered } from "./answered";
 import { query } from "./db";
 import { moveDueCheckins } from "./customers";
 import { giveDueStrikes, optInsWaiting } from "./kpis";
@@ -1051,7 +1052,7 @@ export async function getStats(
     }>(
       `SELECT source, count(*)::int AS total,
          count(*) FILTER (WHERE status <> 'new' OR call_count > 0)::int AS dialed,
-         count(*) FILTER (WHERE status = ANY($2::text[]))::int AS answered,
+         count(*) FILTER (WHERE ${leadAnswered("l", "$2")})::int AS answered,
          count(*) FILTER (WHERE status IN ('appointment', 'closed')
            OR EXISTS (SELECT 1 FROM crm_events e WHERE e.lead_id = l.id AND e.type = 'appointment'))::int AS booked,
          count(*) FILTER (WHERE status = 'closed')::int AS closed,
@@ -1215,7 +1216,7 @@ export async function getStats(
          count(*)::int AS total,
          count(*) FILTER (WHERE status = 'new' AND call_count = 0)::int AS to_dial,
          count(*) FILTER (WHERE was_dialed)::int AS dialed,
-         count(*) FILTER (WHERE was_dialed AND status = ANY($2::text[]))::int AS answered,
+         count(*) FILTER (WHERE was_dialed AND ${leadAnswered("worked", "$2")})::int AS answered,
          count(*) FILTER (WHERE was_closed AND status = 'closed')::int AS closed
        FROM worked GROUP BY source`,
       [sinceIso, answeredIds]
@@ -1252,9 +1253,12 @@ export async function getStats(
     no_shows: number;
     pending: number;
   }>(
-    `WITH ev AS (
-       SELECT e.*, l.status AS lead_status FROM crm_events e
+    `WITH answered_leads AS MATERIALIZED (
+       SELECT l.id, ${leadAnswered("l", "$3")} AS answered FROM crm_leads l WHERE l.source = ANY($2::text[])
+     ), ev AS (
+       SELECT e.*, l.status AS lead_status, la.answered AS lead_answered FROM crm_events e
        JOIN crm_leads l ON l.id = e.lead_id
+       JOIN answered_leads la ON la.id = l.id
        WHERE e.type IN ('call', 'status') AND e.actor_id IS NOT NULL AND e.actor_id NOT IN ('website', 'webhook', 'manual')
          AND l.source = ANY($2::text[])
          AND ($1::timestamptz IS NULL OR e.created_at >= $1::timestamptz)${upTo("e.created_at")}
@@ -1262,8 +1266,8 @@ export async function getStats(
      SELECT actor_id, max(actor_name) AS name,
        count(*) FILTER (WHERE type = 'call')::int AS dials,
        count(DISTINCT lead_id) FILTER (WHERE type = 'call')::int AS leads_called,
-       count(DISTINCT lead_id) FILTER (WHERE type = 'call' AND lead_status = ANY($3::text[]))::int AS answered,
-       count(DISTINCT lead_id) FILTER (WHERE lead_status = ANY($3::text[]))::int AS talked,
+       count(DISTINCT lead_id) FILTER (WHERE type = 'call' AND lead_answered)::int AS answered,
+       count(DISTINCT lead_id) FILTER (WHERE lead_answered)::int AS talked,
        count(DISTINCT lead_id) FILTER (WHERE type = 'status' AND data->>'to' = 'appointment')::int AS booked,
        count(DISTINCT lead_id) FILTER (WHERE type = 'status' AND data->>'to' = 'appointment'
          AND lead_status = 'no_show')::int AS no_shows,

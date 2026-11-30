@@ -94,8 +94,8 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
           <p className="mt-1 text-lg font-extrabold">{r.dialsPerDay} different people dialed every day</p>
           <p className="text-sm text-muted">Every day including weekends, Eastern time. Calling the same person twice counts once.</p>
           <p className="mt-2 text-sm text-muted">
-            {data.today < r.countRulesFrom ? `From ${day(`${r.countRulesFrom}T12:00:00Z`)}, a` : "A"} dial only counts if it
-            connects or rings at least {r.minRingSeconds} seconds. Past leads only count when every new opt-in has been
+            {data.today < r.countRulesFrom ? `From ${day(`${r.countRulesFrom}T12:00:00Z`)}, a` : "A"} dial only counts if a
+            person answers (voicemail doesn&apos;t count) or it rings at least {r.minRingSeconds} seconds. Past leads only count when every new opt-in has been
             called {`(opt-ins under ${r.optInGraceMinutes} minutes old don't block them).`}
           </p>
         </div>
@@ -103,7 +103,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
           <p className="text-xs font-bold uppercase tracking-widest text-muted">Talk time</p>
           <p className="mt-1 text-lg font-extrabold">{r.talkMinutesPerDay} minutes of talk time every day</p>
           <p className="text-sm text-muted">
-            Only calls of {r.talkMinCallSeconds}+ seconds count, so quick hang-ups and short voicemails don&apos;t. No strike
+            Only calls of {r.talkMinCallSeconds}+ seconds with a person count. Voicemails and quick hang-ups don&apos;t. No strike
             for missing this one.
           </p>
         </div>
@@ -188,7 +188,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
                   {p.bursts.map((b) => (
                     <li key={b.start}>
                       {etTime(b.start)} ET: {b.people} people in{" "}
-                      {clock(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 1000))}, {b.connected} connected
+                      {clock(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 1000))}, {b.connected} answered
                     </li>
                   ))}
                 </ul>

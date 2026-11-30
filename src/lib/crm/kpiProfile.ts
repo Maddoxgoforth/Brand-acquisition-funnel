@@ -1,6 +1,7 @@
 import "server-only";
 
 import { SOURCES, STATUSES, isOptInSource, type SourceId } from "./constants";
+import { PERSON_ANSWERED } from "./answered";
 import { query } from "./db";
 import { COUNTS, KPI, PERSON, findBursts, type Burst } from "./kpis";
 
@@ -55,6 +56,7 @@ export type KpiProfile = {
     seconds: number | null;
     ring: number | null;
     recording: boolean;
+    person: boolean;
     counts: boolean;
   }[];
 };
@@ -82,7 +84,7 @@ type Row = {
 const labelOf = (source: string) => SOURCES.find((s) => s.id === source)?.label ?? source;
 const statusLabel = (id: string) => STATUSES.find((s) => s.id === id)?.label ?? id;
 const distinct = (rows: Row[]) => new Set(rows.map((r) => r.person)).size;
-const isConversation = (r: Row) => (r.seconds ?? 0) >= KPI.talkMinCallSeconds;
+const isConversation = (r: Row) => r.connected && (r.seconds ?? 0) >= KPI.talkMinCallSeconds;
 const talk = (rows: Row[]) => rows.filter(isConversation).reduce((n, r) => n + (r.seconds ?? 0), 0);
 
 export async function kpiProfile(
@@ -104,7 +106,7 @@ export async function kpiProfile(
          extract(epoch FROM coalesce((e.data->>'answeredAt')::timestamptz, (e.data->>'endAt')::timestamptz)
            - (e.data->>'ringAt')::timestamptz)::int AS ring,
          e.data ? 'recordingSid' AS recording,
-         (e.data ? 'answeredAt' OR e.data ? 'recordingSid') AS connected,
+         ${PERSON_ANSWERED} AS connected,
          ${COUNTS} AS counts,
          coalesce((e.data->>'optInsWaiting')::int, 0) > 0 AS waiting,
          (SELECT s.data->>'to' FROM crm_events s WHERE s.lead_id = e.lead_id AND s.type = 'status'
@@ -166,9 +168,9 @@ export async function kpiProfile(
       connected: distinct(rows.filter((r) => r.connected)),
       conversations: distinct(conversations),
       talkSeconds: talk(rows),
-      recordedSeconds: rows.reduce((n, r) => n + sec(r), 0),
+      recordedSeconds: rows.filter((r) => r.connected).reduce((n, r) => n + sec(r), 0),
       avgConversation: conversations.length ? Math.round(talk(rows) / conversations.length) : null,
-      longest: rows.reduce((n, r) => Math.max(n, sec(r)), 0),
+      longest: rows.filter((r) => r.connected).reduce((n, r) => Math.max(n, sec(r)), 0),
       booked: new Set(booked.map((m) => m.lead_id)).size,
       closes: closes.length,
       firstCalls: firsts.length,
@@ -190,13 +192,14 @@ export async function kpiProfile(
     }).filter((s) => s.calls + s.booked + s.closes > 0),
     stages: [...stageCount].map(([label, people]) => ({ label, people })).sort((a, b) => b.people - a.people),
     lengths: [
-      bucket("Never connected", (r) => !r.connected),
+      bucket("No answer", (r) => !r.recording),
+      bucket("Voicemail / hung up", (r) => r.recording && !r.connected),
       bucket("Under 15 sec", (r) => r.connected && sec(r) < 15),
-      bucket("15–29 sec", (r) => sec(r) >= 15 && sec(r) < 30),
-      bucket("30–59 sec", (r) => sec(r) >= 30 && sec(r) < 60),
-      bucket("1–3 min", (r) => sec(r) >= 60 && sec(r) < 180),
-      bucket("3–10 min", (r) => sec(r) >= 180 && sec(r) < 600),
-      bucket("10+ min", (r) => sec(r) >= 600),
+      bucket("15–29 sec", (r) => r.connected && sec(r) >= 15 && sec(r) < 30),
+      bucket("30–59 sec", (r) => r.connected && sec(r) >= 30 && sec(r) < 60),
+      bucket("1–3 min", (r) => r.connected && sec(r) >= 60 && sec(r) < 180),
+      bucket("3–10 min", (r) => r.connected && sec(r) >= 180 && sec(r) < 600),
+      bucket("10+ min", (r) => r.connected && sec(r) >= 600),
     ],
     notCounted: [
       { label: `No answer, rang under ${KPI.minRingSeconds} sec`, calls: late.filter((r) => !r.waiting).length },
@@ -236,6 +239,7 @@ export async function kpiProfile(
         seconds: r.seconds,
         ring: r.ring,
         recording: r.recording,
+        person: r.connected,
         counts: r.counts,
       })),
   };

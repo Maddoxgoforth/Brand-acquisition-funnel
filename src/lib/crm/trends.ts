@@ -7,6 +7,7 @@ import {
   isOptInSource,
   type Access,
 } from "./constants";
+import { leadAnswered } from "./answered";
 import { query } from "./db";
 import { PARTNER_EVENT, PARTNER_REVENUE } from "./partnerAnalytics";
 import {
@@ -86,7 +87,7 @@ function sqlFor(metric: TrendMetricId, byPerson: boolean, allLists: boolean): st
         ${teamEvents("'call'")} ${group}`;
     case "answer_rate":
       return `SELECT ${bucketOf("e.created_at")} AS b, ${person("Answer rate")} AS s,
-          count(DISTINCT e.lead_id) FILTER (WHERE l.status = ANY($7::text[]))::float
+          count(DISTINCT e.lead_id) FILTER (WHERE ${leadAnswered("l", "$7")})::float
             / nullif(count(DISTINCT e.lead_id), 0) AS v
         ${teamEvents("'call'")} ${group}`;
     case "booked":

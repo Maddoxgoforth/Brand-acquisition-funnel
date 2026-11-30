@@ -79,7 +79,7 @@ export default function KpiProfile({
           ← All KPIs
         </button>
         <h1 className="mt-2 text-2xl font-extrabold">{data?.name ?? "Loading…"}</h1>
-        <p className="text-sm text-muted">{`KPI analytics, ${rangeText(frame)}. Times are Eastern. Call lengths come from recordings, which started Nov 23.`}</p>
+        <p className="text-sm text-muted">{`KPI analytics, ${rangeText(frame)}. Times are Eastern. Call lengths come from recordings, which started Nov 23. Voicemail is told apart by call length and where the lead was moved, so it can be off on a call or two.`}</p>
       </div>
       <RangePicker frame={frame} onChange={setFrame} />
 
@@ -87,9 +87,9 @@ export default function KpiProfile({
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard highlight label="People dialed" value={String(t.people)} detail={`${t.calls} calls · ${t.counted} people count for the KPI`} />
-            <StatCard label="Connected" value={String(t.connected)} detail={`${share(t.connected, t.people)} of people dialed (includes voicemail)`} />
-            <StatCard label="Conversations" value={String(t.conversations)} detail={`People with a 30+ second call · ${share(t.conversations, t.people)} of people dialed`} />
-            <StatCard highlight label="Talk time" value={clock(t.talkSeconds)} detail={`On 30+ second calls · ${clock(t.recordedSeconds)} on all calls`} />
+            <StatCard label="Answered" value={String(t.connected)} detail={`${share(t.connected, t.people)} of people dialed picked up (voicemail not counted)`} />
+            <StatCard label="Conversations" value={String(t.conversations)} detail={`People who talked 30+ seconds · ${share(t.conversations, t.people)} of people dialed`} />
+            <StatCard highlight label="Talk time" value={clock(t.talkSeconds)} detail={`30+ second calls with a person · ${clock(t.recordedSeconds)} on all answered calls`} />
             <StatCard label="Avg conversation" value={t.avgConversation === null ? "–" : clock(t.avgConversation)} detail="Average 30+ second call" />
             <StatCard label="Longest call" value={t.longest ? clock(t.longest) : "–"} detail="Minutes:seconds" />
             <StatCard label="Booked / closed" value={`${t.booked} / ${t.closes}`} detail={`${share(t.closes, t.conversations)} closes per conversation`} />
@@ -107,7 +107,7 @@ export default function KpiProfile({
                 <thead className="border-b border-border text-xs uppercase tracking-widest text-muted">
                   <tr>
                     <th className="px-4 py-3 font-bold">Lead list</th>
-                    {["People", "Share", "Calls", "Connected", "Convos", "Talk time", "Booked", "Closed"].map((h) => (
+                    {["People", "Share", "Calls", "Answered", "Convos", "Talk time", "Booked", "Closed"].map((h) => (
                       <th key={h} className={th}>{h}</th>
                     ))}
                   </tr>
@@ -142,7 +142,7 @@ export default function KpiProfile({
             <div className="rounded-2xl border border-danger/40 bg-danger/5 p-5 text-sm">
               <p className="font-bold text-danger">🚩 Quick dialing: 5+ different people within a minute (only you see this)</p>
               {data.bursts.map((b) => (
-                <p key={b.start}>{`${etTime(b.start)}: ${b.people} people in ${clock((Date.parse(b.end) - Date.parse(b.start)) / 1000)}, ${b.connected} connected`}</p>
+                <p key={b.start}>{`${etTime(b.start)}: ${b.people} people in ${clock((Date.parse(b.end) - Date.parse(b.start)) / 1000)}, ${b.connected} answered`}</p>
               ))}
             </div>
           ) : null}
@@ -153,7 +153,7 @@ export default function KpiProfile({
               {data.hours.map((h) => (
                 <div
                   key={h.hour}
-                  title={`${hourLabel(h.hour)}m: ${h.calls} calls, ${h.connected} connected`}
+                  title={`${hourLabel(h.hour)}m: ${h.calls} calls, ${h.connected} answered`}
                   className="flex h-full flex-1 flex-col justify-end text-center text-[10px] text-muted"
                 >
                   <span>{h.calls || ""}</span>
@@ -171,7 +171,7 @@ export default function KpiProfile({
                 <thead className="border-b border-border text-xs uppercase tracking-widest text-muted">
                   <tr>
                     <th className="px-4 py-3 font-bold">Day</th>
-                    {["Calls", "People", "Count", "Connected", "Convos", "Talk time"].map((h) => (
+                    {["Calls", "People", "Count", "Answered", "Convos", "Talk time"].map((h) => (
                       <th key={h} className={th}>{h}</th>
                     ))}
                   </tr>
@@ -203,8 +203,8 @@ export default function KpiProfile({
                   <span className="w-40 text-muted">{etTime(c.at)}</span>
                   <span className="w-40 truncate font-semibold">{c.name}</span>
                   <span className="w-28 text-muted">{c.list}</span>
-                  <span className="w-32 tabular-nums">
-                    {c.seconds === null ? "No recording" : clock(c.seconds)}
+                  <span className="w-44 tabular-nums">
+                    {c.seconds === null ? "No answer" : c.person ? clock(c.seconds) : `Voicemail ${clock(c.seconds)}`}
                     {c.ring === null ? "" : ` · rang ${c.ring}s`}
                   </span>
                   {c.counts ? null : (

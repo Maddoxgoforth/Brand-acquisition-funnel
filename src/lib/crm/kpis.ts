@@ -1,5 +1,6 @@
 import "server-only";
 
+import { PERSON_ANSWERED } from "./answered";
 import { OPT_IN_SOURCES } from "./constants";
 import { query } from "./db";
 
@@ -7,7 +8,7 @@ import { query } from "./db";
 //  - Daily: 50 different people dialed every day, weekends included (Eastern
 //    time; owner, Nov 24 2026). Missing it = 1 strike.
 //    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
-//    picked up (person or voicemail) or it rang 15+ seconds, and a past lead
+//    (a person, not voicemail) picked up or it rang 15+ seconds, and a past lead
 //    only counts if no new opt-in was waiting to be called at that moment.
 //  - Talk time: minutes a day on calls that lasted 30+ seconds. Shown, no
 //    strikes (owner hasn't asked for any).
@@ -44,8 +45,10 @@ export const PERSON = "coalesce(l.phone_e164, e.lead_id::text)";
 // ringAt / answeredAt / endAt come from Twilio (call-status); optInsWaiting
 // is saved by recordCall when a past lead is dialed. A call Twilio never
 // reported back on gets the benefit of the doubt after 10 minutes.
-const CONNECTED_OR_RANG = `(e.data ? 'answeredAt' OR e.data ? 'recordingSid'
-  OR coalesce(extract(epoch FROM (e.data->>'endAt')::timestamptz - (e.data->>'ringAt')::timestamptz) >= ${KPI.minRingSeconds}, false)
+// Ringing stops when anything picks up, so voicemail time isn't ring time.
+const CONNECTED_OR_RANG = `(${PERSON_ANSWERED}
+  OR coalesce(extract(epoch FROM coalesce((e.data->>'answeredAt')::timestamptz, (e.data->>'endAt')::timestamptz)
+       - (e.data->>'ringAt')::timestamptz) >= ${KPI.minRingSeconds}, false)
   OR (NOT e.data ? 'endAt' AND e.created_at < now() - interval '10 minutes'))`;
 export const COUNTS = `(e.created_at < ('${KPI.countRulesFrom}'::date)::timestamp AT TIME ZONE 'America/New_York'
   OR (${CONNECTED_OR_RANG} AND coalesce((e.data->>'optInsWaiting')::int, 0) = 0))`;
@@ -239,7 +242,7 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
       `SELECT e.actor_id, to_char((e.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS d, ${PEOPLE_DIALED} AS n,
          count(DISTINCT ${PERSON})::int AS dialed,
          coalesce(sum((e.data->>'recordingSeconds')::int)
-           FILTER (WHERE (e.data->>'recordingSeconds')::int >= ${KPI.talkMinCallSeconds}), 0)::int AS talk
+           FILTER (WHERE (e.data->>'recordingSeconds')::int >= ${KPI.talkMinCallSeconds} AND ${PERSON_ANSWERED}), 0)::int AS talk
        FROM crm_events e LEFT JOIN crm_leads l ON l.id = e.lead_id
        WHERE e.type = 'call' AND e.actor_id = ANY($1::text[])
          AND e.created_at >= ($2::date)::timestamp AT TIME ZONE '${TZ}'
@@ -273,7 +276,7 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
     onlyUserId === null
       ? await query<{ actor_id: string; at: string | Date; person: string; connected: boolean }>(
           `SELECT e.actor_id, e.created_at AS at, ${PERSON} AS person,
-             (e.data ? 'answeredAt' OR e.data ? 'recordingSid') AS connected
+             ${PERSON_ANSWERED} AS connected
            FROM crm_events e LEFT JOIN crm_leads l ON l.id = e.lead_id
            WHERE e.type = 'call' AND e.actor_id = ANY($1::text[]) AND e.created_at > now() - interval '7 days'`,
           [ids]

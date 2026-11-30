@@ -607,6 +607,9 @@ linked from any public page and is `noindex`.
     commission by type, paid out, owed (all time); click a person for every
     commission line and their full activity feed from `crm_events`.
 
+- **Voicemail never counts as an answer** (owner, Nov 29 2026;
+  `answered.ts`): `PERSON_ANSWERED` per call (length + next column),
+  `leadAnswered` per lead, used by answer rates, KPIs, talk time and graphs.
 - **Partner analytics** (owner only, Nov 29 2026; `partnerAnalytics.ts`,
   `PartnerAnalytics.tsx`, `/api/crm/partners/[id]/analytics`): click a partner
   on the Affiliates tab. Analytics cash collected AND profit include only what
@@ -732,7 +735,7 @@ owner deactivates the account himself). Owner can remove (excuse), restore,
 or add strikes. Members see only their own card. `giveDueStrikes` runs from
 the board refresh (at most every 10 min) and the KPI page.
 From Nov 30 2026 (`countRulesFrom`, owner Nov 29) a dial counts only if it
-connected or rang 15+ s (`ringAt`/`answeredAt`/`endAt` saved on the call
+a person answered or it rang 15+ s (`ringAt`/`answeredAt`/`endAt` saved on the call
 event by `twilio/call-status`), and a past lead counts only if no opt-in
 5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
 the event). Earlier days keep the old count. Talk time: 10 min/day on calls
