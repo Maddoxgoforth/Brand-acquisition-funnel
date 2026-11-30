@@ -743,12 +743,6 @@ export function busyWithSomeoneElse(lead: Pick<Lead, "liveCall">, actorId: strin
 // Kept as the storage key even though the form now asks "We'll give you a
 // quick call to get you set up with everything. Is that okay?" (owner, Nov 22
 // 2026), so older and newer answers stay together.
-// Text (SMS) consent, the optional unchecked box on the opt-in form (Nov 30
-// 2026). Saved on the lead only when ticked; the server adds when and which
-// wording. Text only leads that have this. Change the wording → bump the version.
-export const SMS_CONSENT = "Agreed to texts";
-export const SMS_CONSENT_VERSION = "v1";
-
 export const CALL_QUESTION = "Can we call you in the next 5 minutes?";
 
 // Owner, Nov 27 2026: only ad-funnel opt-ins aged 18+ who have a job are

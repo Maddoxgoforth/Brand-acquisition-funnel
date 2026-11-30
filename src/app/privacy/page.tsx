@@ -38,7 +38,7 @@ export default function Privacy() {
           heading: "How we use it",
           body: (
             <ul className="list-disc space-y-1 pl-5">
-              <li>To give you the free course and contact you about it by phone and email, and by text if you agreed to texts.</li>
+              <li>To give you the free course and contact you about it by phone, text and email.</li>
               <li>To follow up about our paid coaching programs if they fit what you told us.</li>
               <li>To see which pages and ads work, and to improve the site and our advertising.</li>
               <li>To keep the site secure and comply with the law.</li>
@@ -67,12 +67,9 @@ export default function Privacy() {
           heading: "Texts and calls",
           body: (
             <p>
-              If you sign up, we may call you about your sign-up and our programs. We send marketing and follow-up
-              texts only if you tick the optional text message box on our form. Message frequency varies, up to 8 per
-              month. Message and data rates may apply. Reply STOP to opt out at any time, or HELP for help. Agreeing
-              to texts is not a condition of getting the free course or buying anything. We do not share mobile
-              numbers, text message opt-in data or consent with third parties or affiliates for their marketing or
-              promotional purposes. We share them only with providers that help us send the texts (such as Twilio).
+              If you sign up, you agree that we may call and text you about your sign-up and our programs, including
+              with automated tools. Message and data rates may apply. Reply STOP to stop texts at any time, or HELP
+              for help. Agreeing is not a condition of getting the free course.
             </p>
           ),
         },

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
-import { CALL_QUESTION, SMS_CONSENT, isMinor, qualifiesForAds, type FunnelId } from "@/lib/crm/constants";
+import { CALL_QUESTION, isMinor, qualifiesForAds, type FunnelId } from "@/lib/crm/constants";
 import {
   affiliateRef,
   attribution,
@@ -71,8 +71,6 @@ export default function FreeCourseCta({
   const askCall = funnel === "ads";
   const [callOk, setCallOk] = useState<"" | "Yes" | "No">("");
   const [callMissing, setCallMissing] = useState(false);
-  // Must start unticked and stay optional (carrier rules for texting).
-  const [smsOk, setSmsOk] = useState(false);
   const countryInfo = COUNTRIES.find((c) => c.id === country) ?? COUNTRIES[0];
 
   async function handleSubmit(e: FormEvent) {
@@ -88,7 +86,6 @@ export default function FreeCourseCta({
     const sentAnswers: Record<string, string> = {
       ...(getAnswers ? getAnswers() : answers),
       ...(askCall ? { [CALL_QUESTION]: callOk } : {}),
-      ...(smsOk ? { [SMS_CONSENT]: "Yes" } : {}),
     };
     // Ad opt-ins are reported only when 18+ with a job (see qualifiesForAds).
     const reportLead = funnel !== "ads" || qualifiesForAds(sentAnswers);
@@ -237,32 +234,6 @@ export default function FreeCourseCta({
                   </div>
                 ) : null}
 
-                <label className="mt-1 flex items-start gap-2 text-left text-[11px] leading-snug text-muted">
-                  <input
-                    type="checkbox"
-                    checked={smsOk}
-                    onChange={(e) => setSmsOk(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                  />
-                  <span>
-                    Optional: I&apos;m 18 or older and agree to receive
-                    recurring marketing and follow-up texts from Mad Media LLC
-                    (Brand Acquisition) at this number about my free course
-                    and coaching programs. Consent is not a condition of the
-                    free course or any purchase. Message frequency varies, up
-                    to 8 per month. Message and data rates may apply. Reply
-                    STOP to opt out, HELP for help. See our{" "}
-                    <a href="/privacy" target="_blank" className="underline">
-                      Privacy Policy
-                    </a>{" "}
-                    and{" "}
-                    <a href="/terms" target="_blank" className="underline">
-                      Terms
-                    </a>
-                    .
-                  </span>
-                </label>
-
                 <button
                   type="submit"
                   disabled={status === "submitting"}
@@ -284,6 +255,12 @@ export default function FreeCourseCta({
                   </p>
                 ) : null}
 
+                <p className="text-center text-[11px] leading-snug text-muted/80">
+                  By submitting, you agree to receive marketing texts
+                  about your application and onboarding. Consent is
+                  not required to get the free course. Reply STOP to cancel
+                  anytime, HELP for help.
+                </p>
               </form>
             )}
           </div>

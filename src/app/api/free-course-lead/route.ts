@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { CALL_QUESTION, SMS_CONSENT, SMS_CONSENT_VERSION, isMinor, qualifiesForAds } from "@/lib/crm/constants";
+import { CALL_QUESTION, isMinor, qualifiesForAds } from "@/lib/crm/constants";
 import { attributeLeads } from "@/lib/crm/affiliates";
 import { addLeads, allowOptInFromIp, recordSiteEvent } from "@/lib/crm/leads";
 import { requestContext, sendMetaEvent } from "@/lib/meta";
@@ -181,12 +181,6 @@ export async function POST(request: Request) {
 
   const funnel: Funnel = body.funnel === "ads" ? "ads" : "organic";
   const answers = pickStrings(body.answers, undefined, 300);
-  // Proof of text consent: stamped here, never by the browser. Minors never count.
-  if (answers[SMS_CONSENT] === "Yes" && !isMinor(answers)) {
-    answers[SMS_CONSENT] = `Yes, ${new Date().toISOString()} (form ${SMS_CONSENT_VERSION})`;
-  } else {
-    delete answers[SMS_CONSENT];
-  }
   const affiliate = typeof body.affiliate === "string" ? body.affiliate.trim().toLowerCase().slice(0, 40) : "";
   const { ip, userAgent } = requestContext(request);
   // Max 3 opt-ins per IP per hour (owner, Nov 24 2026). A blocked attempt is
