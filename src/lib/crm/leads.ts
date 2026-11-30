@@ -8,6 +8,7 @@ import { sendTikTokEvent } from "@/lib/tiktok";
 import { query } from "./db";
 import { moveDueCheckins } from "./customers";
 import { giveDueStrikes } from "./kpis";
+import { closerCosts } from "./pay";
 import {
   ANSWERED_STATUS_IDS,
   CLOSE_PLANS,
@@ -1438,14 +1439,37 @@ export async function getStats(
     };
   }
 
+  const costs = await closerCosts(sinceIso, untilIso);
+  const paySource = new Map<SourceId, number>();
+  if (costs.byLead.size > 0) {
+    const leadSources = await query<{ id: string; source: SourceId }>(
+      `SELECT id::text AS id, source FROM crm_leads WHERE id::text = ANY($1::text[])`,
+      [[...costs.byLead.keys()]]
+    );
+    for (const l of leadSources) paySource.set(l.source, (paySource.get(l.source) ?? 0) + (costs.byLead.get(l.id) ?? 0));
+  }
   const revenue: Revenue = {
+    closerPay: costs.total,
+    adjustments: costs.adjustments,
+    profit: (totalClose?.amount ?? 0) - costs.total,
+    noRate: costs.noRate,
     total: totalClose?.amount ?? 0,
     closes,
     monthlyAmount: totalClose?.monthly_amount ?? 0,
     yearlyAmount: totalClose?.yearly_amount ?? 0,
     builderYearlyAmount: totalClose?.builder_yearly_amount ?? 0,
-    byCloser: closerRows
-      .map((r) => ({ name: r.name || (r.id === "owner" ? "Owner" : "Unknown"), closes: split(r), amount: r.amount }))
+    byCloser: [
+      ...closerRows.map((r) => ({
+        name: r.name || (r.id === "owner" ? "Owner" : "Unknown"),
+        closes: split(r),
+        amount: r.amount,
+        pay: costs.byUser.get(r.id ?? "")?.pay ?? 0,
+      })),
+      // Pay with no close in the time frame (e.g. an adjustment).
+      ...[...costs.byUser.entries()]
+        .filter(([id, u]) => u.pay !== 0 && !closerRows.some((r) => r.id === id))
+        .map(([, u]) => ({ name: u.name, closes: split(), amount: 0, pay: u.pay })),
+    ]
       .sort((a, b) => b.amount - a.amount),
     bySource: SOURCE_IDS.map((source) => {
       const r = closeRows.find((x) => x.by_source && x.source === source);
@@ -1454,6 +1478,7 @@ export async function getStats(
         label: SOURCES.find((x) => x.id === source)!.label,
         closes: split(r),
         amount: r?.amount ?? 0,
+        pay: paySource.get(source) ?? 0,
       };
     }).filter((r) => visible.includes(r.source)),
   };

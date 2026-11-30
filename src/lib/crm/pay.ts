@@ -449,6 +449,33 @@ export async function payReport(from: string | null, to: string): Promise<PayRep
   };
 }
 
+// What closers earned in a time frame, for the owner's profit numbers on
+// Analytics. Earned, not paid out: a payout only settles what was earned.
+export async function closerCosts(from: string | null, to: string | null) {
+  const { lines, closes, rates } = await buildLedger();
+  const inRange = (at: string) => (from === null || at >= from) && (to === null || at < to);
+  const byUser = new Map<string, { name: string; pay: number }>();
+  const byLead = new Map<string, number>();
+  let adjustments = 0;
+  let total = 0;
+  for (const l of lines) {
+    if (l.kind === "payout" || !inRange(l.at)) continue;
+    total += l.amount;
+    const name = closes.find((c) => c.userId === l.userId)?.userName ?? "Team member";
+    byUser.set(l.userId, { name, pay: (byUser.get(l.userId)?.pay ?? 0) + l.amount });
+    if (l.leadId) byLead.set(l.leadId, (byLead.get(l.leadId) ?? 0) + l.amount);
+    else adjustments += l.amount;
+  }
+  const missing = new Map<string, { name: string; closes: number }>();
+  for (const c of closes) {
+    if (!inRange(c.at.toISOString()) || rates.some((r) => r.user_id === c.userId)) continue;
+    // Someone who left can be settled with an adjustment instead of a rate.
+    if (lines.some((l) => l.kind === "adjustment" && l.userId === c.userId)) continue;
+    missing.set(c.userId, { name: c.userName, closes: (missing.get(c.userId)?.closes ?? 0) + 1 });
+  }
+  return { total, adjustments, byUser, byLead, noRate: [...missing.values()] };
+}
+
 // What one person did in a time frame: every call, column move, claim,
 // booking and close, newest first.
 export async function memberActivity(userId: string, from: string | null, to: string): Promise<ActivityItem[]> {

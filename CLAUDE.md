@@ -607,6 +607,11 @@ linked from any public page and is `noindex`.
     commission by type, paid out, owed (all time); click a person for every
     commission line and their full activity feed from `crm_events`.
 
+- **Profit after closers** (owner's Analytics tab, Nov 29 2026): cash
+  collected minus what closers *earned* in the time frame (`closerCosts()` in
+  `pay.ts`, same ledger as Team stats; payouts never count again). Before ad
+  spend. Warns when a closer with closes has no rate.
+
 - **💵 My pay** (team members only, owner's request Nov 16 2026): a top-bar
   tab (`MyPay.tsx`, `GET /api/crm/pay/me` → `myPay()` in `pay.ts`) showing
   what they're owed (earned − paid, all time), earned this month, total

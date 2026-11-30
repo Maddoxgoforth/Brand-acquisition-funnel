@@ -302,8 +302,16 @@ export type Revenue = {
   monthlyAmount: number;
   yearlyAmount: number;
   builderYearlyAmount: number;
-  byCloser: { name: string; closes: CloseSplit; amount: number }[];
-  bySource: { source: SourceId; label: string; closes: CloseSplit; amount: number }[];
+  // What closers earned in the same time frame (commissions, bounties, bonuses
+  // and adjustments, paid out yet or not) and what's left after it.
+  closerPay: number;
+  adjustments: number; // part of closerPay that isn't tied to a close
+  profit: number;
+  // Closers with closes in the time frame but no commission rate set: their
+  // commission counts as $0, so profit reads too high.
+  noRate: { name: string; closes: number }[];
+  byCloser: { name: string; closes: CloseSplit; amount: number; pay: number }[];
+  bySource: { source: SourceId; label: string; closes: CloseSplit; amount: number; pay: number }[];
 };
 
 export type TeamSummary = {

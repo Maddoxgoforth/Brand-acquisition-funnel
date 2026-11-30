@@ -15,17 +15,19 @@ import { splitText } from "./Dashboard";
 import { ChartContext, RangePicker, StatCard, frameOf, percent, rangeText, useStats } from "./statsUi";
 import TrendPanel from "./TrendPanel";
 
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US")}`;
 const PRICE = Object.fromEntries(CLOSE_PLANS.map((p) => [p.id, p.amount])) as Record<ClosePlan, number>;
 
-function SplitCells({ c, amount }: { c: CloseSplit; amount: number }) {
+function SplitCells({ c, amount, pay }: { c: CloseSplit; amount: number; pay: number }) {
   return (
     <>
       <td className="px-5 py-3 text-right tabular-nums">{c.monthly}</td>
       <td className="px-5 py-3 text-right tabular-nums">{c.yearly}</td>
       <td className="px-5 py-3 text-right tabular-nums">{c.builderYearly}</td>
       <td className="px-5 py-3 text-right font-bold tabular-nums">{c.total}</td>
-      <td className="px-5 py-3 text-right font-extrabold tabular-nums text-emerald-700">{money(amount)}</td>
+      <td className="px-5 py-3 text-right font-bold tabular-nums">{money(amount)}</td>
+      <td className="px-5 py-3 text-right tabular-nums text-muted">{money(-pay)}</td>
+      <td className="px-5 py-3 text-right font-extrabold tabular-nums text-emerald-700">{money(amount - pay)}</td>
     </>
   );
 }
@@ -37,6 +39,8 @@ const splitHead = (
     <th className="px-5 py-3 text-right font-bold">Builder Yearly</th>
     <th className="px-5 py-3 text-right font-bold">Total closes</th>
     <th className="px-5 py-3 text-right font-bold">Cash collected</th>
+    <th className="px-5 py-3 text-right font-bold">Closer pay</th>
+    <th className="px-5 py-3 text-right font-bold">Profit</th>
   </>
 );
 
@@ -95,12 +99,12 @@ export default function Analytics({
 
       {current?.revenue ? (
         <section>
-          <h2 className="text-lg font-extrabold">💰 Cash collected</h2>
+          <h2 className="text-lg font-extrabold">💰 Cash collected &amp; profit</h2>
           <p className="text-sm text-muted">
             What your closes made you during {inRange}. New closes pay {money(PRICE.monthly)} per Builder Monthly,{" "}
             {money(PRICE.yearly)} per Starter Yearly, {money(PRICE.builder_yearly)} per Builder Yearly.
           </p>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <StatCard
               highlight
               chart={{ metric: "revenue" }}
@@ -108,6 +112,31 @@ export default function Analytics({
               value={money(current.revenue.total)}
               detail={`From ${current.revenue.closes.total} closes`}
             />
+            <StatCard
+              label="Closer pay"
+              value={money(current.revenue.closerPay)}
+              detail="Commissions, bounties, bonuses and adjustments they earned, paid out yet or not"
+            />
+            <StatCard
+              highlight
+              label="Profit after closers"
+              value={money(current.revenue.profit)}
+              detail={
+                current.revenue.total > 0
+                  ? `You keep ${percent(current.revenue.profit / current.revenue.total)} of cash collected, before ad spend`
+                  : "Before ad spend"
+              }
+            />
+          </div>
+          {current.revenue.noRate.length > 0 ? (
+            <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              ⚠️ No commission rate set for{" "}
+              {current.revenue.noRate.map((r) => `${r.name} (${r.closes} close${r.closes === 1 ? "" : "s"})`).join(", ")}, so
+              their commission counts as $0 and profit may look higher than it is. Set
+              their rate on the Team tab or, if they left, add what they earned as an adjustment in Team stats.
+            </p>
+          ) : null}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               chart={{ metric: "closes" }}
               label="Builder Monthly closes"
@@ -141,7 +170,7 @@ export default function Analytics({
             />
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="mt-4 grid gap-4">
             <div className="overflow-x-auto rounded-2xl border border-border bg-background">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border text-xs uppercase tracking-widest text-muted">
@@ -153,13 +182,13 @@ export default function Analytics({
                 <tbody>
                   {current.revenue.byCloser.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-5 py-4 text-muted">No closes in this time frame yet.</td>
+                      <td colSpan={8} className="px-5 py-4 text-muted">No closes in this time frame yet.</td>
                     </tr>
                   ) : (
                     current.revenue.byCloser.map((r) => (
                       <tr key={r.name} className="border-b border-border last:border-0">
                         <td className="px-5 py-3 font-semibold">{r.name}</td>
-                        <SplitCells c={r.closes} amount={r.amount} />
+                        <SplitCells c={r.closes} amount={r.amount} pay={r.pay} />
                       </tr>
                     ))
                   )}
@@ -178,13 +207,20 @@ export default function Analytics({
                   {current.revenue.bySource.map((r) => (
                     <tr key={r.source} className="border-b border-border last:border-0">
                       <td className="px-5 py-3 font-semibold">{r.label}</td>
-                      <SplitCells c={r.closes} amount={r.amount} />
+                      <SplitCells c={r.closes} amount={r.amount} pay={r.pay} />
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
+          {current.revenue.adjustments !== 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              Closer pay includes {money(current.revenue.adjustments)}{" "}
+              of adjustments that aren&apos;t tied to a lead, so
+              they count in the totals and by closer but not by lead list.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
