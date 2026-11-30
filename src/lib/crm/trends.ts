@@ -8,6 +8,7 @@ import {
   type Access,
 } from "./constants";
 import { query } from "./db";
+import { PARTNER_EVENT, PARTNER_REVENUE } from "./partnerAnalytics";
 import {
   TREND_BUCKETS,
   trendMetric,
@@ -61,7 +62,7 @@ const closedLeads = `FROM crm_leads l
 const planName = `CASE l.close_plan WHEN 'monthly' THEN 'Builder Monthly' WHEN 'yearly' THEN 'Starter Yearly' WHEN 'builder_yearly' THEN 'Builder Yearly' ELSE 'No plan' END`;
 
 // SQL per metric, returning b (bucket), s (series) and v (value, null = no data).
-function sqlFor(metric: TrendMetricId, byPerson: boolean): string {
+function sqlFor(metric: TrendMetricId, byPerson: boolean, allLists: boolean): string {
   const person = (fallback: string) => (byPerson ? `coalesce(max(e.actor_name), 'Unknown')` : `'${fallback}'`);
   const group = byPerson ? `GROUP BY 1, e.actor_id` : `GROUP BY 1`;
   switch (metric) {
@@ -105,7 +106,15 @@ function sqlFor(metric: TrendMetricId, byPerson: boolean): string {
       return `SELECT ${bucketOf("coalesce(l.closed_at, l.updated_at)")} AS b,
           ${byPerson ? `coalesce(l.closed_by_name, 'Unknown')` : planName} AS s,
           coalesce(sum(l.close_amount), 0)::float AS v
-        ${closedLeads} GROUP BY 1, 2`;
+        ${closedLeads} GROUP BY 1, 2${
+          // Partners' sales (what the owner keeps) aren't on any list or person, so only in the full graph.
+          allLists
+            ? ` UNION ALL SELECT ${bucketOf("e.occurred_at")} AS b, 'Partners' AS s, sum(${PARTNER_REVENUE} - e.commission)::float AS v
+                FROM crm_partner_events e
+                WHERE ${PARTNER_EVENT} AND e.kind IN ('purchase', 'reversal') AND $6::text IS NULL
+                  AND ${inWindow("e.occurred_at")} GROUP BY 1`
+            : ""
+        }`;
     case "optin_close_rate":
       return `SELECT ${bucketOf("l.opt_at")} AS b, ${channel} AS s,
           count(*) FILTER (WHERE l.status = 'closed')::float / count(*) AS v
@@ -146,7 +155,7 @@ export async function getTrend(
 
   // Declares every parameter's type, so queries that don't use one still run.
   const params = `WITH _params AS (SELECT $1::timestamptz, $2::timestamptz, $3::text, $4::text, $5::text[], $6::text, $7::text[]) `;
-  const rows = await query<{ b: string; s: string; v: number | null }>(params + sqlFor(def.id, byPerson), [
+  const rows = await query<{ b: string; s: string; v: number | null }>(params + sqlFor(def.id, byPerson, req.list === "all"), [
     req.from,
     req.to,
     bucket,

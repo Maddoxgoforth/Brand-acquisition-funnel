@@ -104,13 +104,13 @@ export default function Analytics({
             What your closes made you during {inRange}. New closes pay {money(PRICE.monthly)} per Builder Monthly,{" "}
             {money(PRICE.yearly)} per Starter Yearly, {money(PRICE.builder_yearly)} per Builder Yearly.
           </p>
-          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               highlight
               chart={{ metric: "revenue" }}
               label="Total cash collected"
               value={money(current.revenue.total)}
-              detail={`From ${current.revenue.closes.total} closes`}
+              detail={`${money(current.revenue.closesTotal)} from ${current.revenue.closes.total} closes + ${money(current.revenue.partnerProfit)} kept from partners' sales`}
             />
             <StatCard
               label="Closer pay"
@@ -118,12 +118,17 @@ export default function Analytics({
               detail="Commissions, bounties, bonuses and adjustments they earned, paid out yet or not"
             />
             <StatCard
+              label="From partners"
+              value={money(current.revenue.partnerProfit)}
+              detail="What you keep from their sales after paying them. Pure profit"
+            />
+            <StatCard
               highlight
-              label="Profit after closers"
+              label="Your profit"
               value={money(current.revenue.profit)}
               detail={
                 current.revenue.total > 0
-                  ? `You keep ${percent(current.revenue.profit / current.revenue.total)} of cash collected, before ad spend`
+                  ? `You keep ${percent(current.revenue.profit / current.revenue.total)} of cash collected after closers, before ad spend`
                   : "Before ad spend"
               }
             />
@@ -159,7 +164,7 @@ export default function Analytics({
               label="Avg per close"
               value={
                 current.revenue.closes.total - current.revenue.closes.unknown > 0
-                  ? money(Math.round(current.revenue.total / (current.revenue.closes.total - current.revenue.closes.unknown)))
+                  ? money(Math.round(current.revenue.closesTotal / (current.revenue.closes.total - current.revenue.closes.unknown)))
                   : "–"
               }
               detail={
@@ -213,6 +218,33 @@ export default function Analytics({
                 </tbody>
               </table>
             </div>
+          </div>
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-border bg-background">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase tracking-widest text-muted">
+                <tr>
+                  <th className="px-5 py-3 font-bold">Partner</th>
+                  {["Sales", "Reversed", "Your profit after paying them"].map((h) => (
+                    <th key={h} className="px-5 py-3 text-right font-bold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {current.revenue.partners.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-4 text-muted">No partner sales in this time frame yet.</td>
+                  </tr>
+                ) : null}
+                {current.revenue.partners.map((p) => (
+                  <tr key={p.id} className="border-b border-border last:border-0">
+                    <td className="px-5 py-3 font-semibold">{p.name}</td>
+                    <td className="px-5 py-3 text-right font-bold tabular-nums">{p.sales}</td>
+                    <td className="px-5 py-3 text-right tabular-nums">{p.reversals}</td>
+                    <td className="px-5 py-3 text-right font-extrabold tabular-nums text-emerald-700">{money(p.profit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           {current.revenue.adjustments !== 0 ? (
             <p className="mt-2 text-sm text-muted">

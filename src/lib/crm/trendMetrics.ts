@@ -20,7 +20,7 @@ export const TREND_METRICS = [
   { id: "booked", label: "Booked appointments", kind: "count", byPerson: true, lists: true },
   { id: "show_rate", label: "Show rate", kind: "percent", byPerson: true, lists: true },
   { id: "closes", label: "Closes", kind: "count", byPerson: true, lists: true, seriesOrder: ["Builder Monthly", "Starter Yearly", "Builder Yearly", "No plan"] },
-  { id: "revenue", label: "Cash collected", kind: "money", ownerOnly: true, byPerson: true, lists: true, seriesOrder: ["Builder Monthly", "Starter Yearly", "Builder Yearly", "No plan"] },
+  { id: "revenue", label: "Cash collected", kind: "money", ownerOnly: true, byPerson: true, lists: true, seriesOrder: ["Builder Monthly", "Starter Yearly", "Builder Yearly", "No plan", "Partners"] },
   { id: "inbound", label: "Calls from leads", kind: "count", seriesOrder: ["Answered", "Missed", "Other"] },
 ] as const satisfies readonly {
   id: string;

@@ -607,6 +607,10 @@ linked from any public page and is `noindex`.
     commission by type, paid out, owed (all time); click a person for every
     commission line and their full activity feed from `crm_events`.
 
+- **Partner analytics** (owner only, Nov 29 2026; `partnerAnalytics.ts`,
+  `PartnerAnalytics.tsx`, `/api/crm/partners/[id]/analytics`): click a partner
+  on the Affiliates tab. Analytics cash collected AND profit include only what
+  the owner keeps after the partner's commission. Never in `/partner`.
 - **Profit after closers** (owner's Analytics tab, Nov 29 2026): cash
   collected minus what closers *earned* in the time frame (`closerCosts()` in
   `pay.ts`, same ledger as Team stats; payouts never count again). Before ad

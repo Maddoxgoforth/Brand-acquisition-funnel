@@ -8,6 +8,7 @@ import { sendTikTokEvent } from "@/lib/tiktok";
 import { query } from "./db";
 import { moveDueCheckins } from "./customers";
 import { giveDueStrikes, optInsWaiting } from "./kpis";
+import { partnerMoney } from "./partnerAnalytics";
 import { closerCosts } from "./pay";
 import {
   ANSWERED_STATUS_IDS,
@@ -1458,7 +1459,8 @@ export async function getStats(
     };
   }
 
-  const costs = await closerCosts(sinceIso, untilIso);
+  const [costs, partners] = await Promise.all([closerCosts(sinceIso, untilIso), partnerMoney(sinceIso, untilIso)]);
+  const partnerProfit = partners.reduce((n, p) => n + p.profit, 0);
   const paySource = new Map<SourceId, number>();
   if (costs.byLead.size > 0) {
     const leadSources = await query<{ id: string; source: SourceId }>(
@@ -1470,9 +1472,12 @@ export async function getStats(
   const revenue: Revenue = {
     closerPay: costs.total,
     adjustments: costs.adjustments,
-    profit: (totalClose?.amount ?? 0) - costs.total,
+    profit: (totalClose?.amount ?? 0) + partnerProfit - costs.total,
     noRate: costs.noRate,
-    total: totalClose?.amount ?? 0,
+    closesTotal: totalClose?.amount ?? 0,
+    partnerProfit,
+    partners,
+    total: (totalClose?.amount ?? 0) + partnerProfit,
     closes,
     monthlyAmount: totalClose?.monthly_amount ?? 0,
     yearlyAmount: totalClose?.yearly_amount ?? 0,

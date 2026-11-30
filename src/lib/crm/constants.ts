@@ -304,6 +304,11 @@ export type Revenue = {
   builderYearlyAmount: number;
   // What closers earned in the same time frame (commissions, bounties, bonuses
   // and adjustments, paid out yet or not) and what's left after it.
+  // Only what the owner keeps from Mad Media partners' sales, after the
+  // partner's commission (owner, Nov 29 2026). Part of both `total` and `profit`.
+  closesTotal: number; // cash from closes only
+  partnerProfit: number;
+  partners: { id: string; name: string; sales: number; reversals: number; revenue: number; pay: number; profit: number }[];
   closerPay: number;
   adjustments: number; // part of closerPay that isn't tied to a close
   profit: number;

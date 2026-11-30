@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { crmFetch, timeAgo } from "./api";
+import PartnerAnalytics from "./PartnerAnalytics";
 
 // Owner's view of the Mad Media partners (people selling Base44 with the
 // owner's AffiliateConsulting link + their own subid). See partners.ts.
@@ -132,7 +133,7 @@ const STATUS: Record<PartnerRow["status"], [string, string]> = {
   disabled: ["Access removed", "bg-slate-200 text-slate-700"],
 };
 
-function PartnerCard({ p, reload, onError }: { p: PartnerRow; reload: () => void; onError: (e: unknown) => void }) {
+function PartnerCard({ p, reload, onOpen, onError }: { p: PartnerRow; reload: () => void; onOpen: () => void; onError: (e: unknown) => void }) {
   const [subid, setSubid] = useState(p.subid ?? "");
   const [linkSub, setLinkSub] = useState(p.linkSubid ?? "");
   const [rates, setRates] = useState<Rates>(p.rates);
@@ -172,7 +173,9 @@ function PartnerCard({ p, reload, onError }: { p: PartnerRow; reload: () => void
   return (
     <li className="space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-bold">{p.name}</span>
+        <button type="button" className="font-bold hover:text-accent hover:underline" onClick={onOpen}>
+          {p.name} {p.status === "pending" ? null : <span className="text-sm text-accent">📊 See analytics →</span>}
+        </button>
         <span className="text-sm text-muted">{p.email}</span>
         <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${color}`}>{label}</span>
         <span className="ml-auto text-xs text-muted">
@@ -353,6 +356,7 @@ export default function Partners({ onError }: { onError: (e: unknown) => void })
   const [assigning, setAssigning] = useState<string | null>(null);
   const [key, setKey] = useState(0);
   const [showRaw, setShowRaw] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const reload = useCallback(() => setKey((k) => k + 1), []);
 
   useEffect(() => {
@@ -377,6 +381,7 @@ export default function Partners({ onError }: { onError: (e: unknown) => void })
     }
   }
 
+  if (openId) return <PartnerAnalytics id={openId} onBack={() => setOpenId(null)} onError={onError} />;
   if (!data) return <p className="text-sm text-muted">Loading partners…</p>;
   const assignable = data.partners.filter((p) => p.status === "active");
 
@@ -398,7 +403,7 @@ export default function Partners({ onError }: { onError: (e: unknown) => void })
       ) : (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-background">
           {data.partners.map((p) => (
-            <PartnerCard key={`${p.id}-${p.status}-${p.subid}-${JSON.stringify(p.rates)}`} p={p} reload={reload} onError={onError} />
+            <PartnerCard key={`${p.id}-${p.status}-${p.subid}-${JSON.stringify(p.rates)}`} p={p} reload={reload} onOpen={() => setOpenId(p.id)} onError={onError} />
           ))}
         </ul>
       )}
