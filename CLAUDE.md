@@ -741,7 +741,8 @@ a person answered or it rang 15+ s (`ringAt`/`answeredAt`/`endAt` saved on the c
 event by `twilio/call-status`), and a past lead counts only if no opt-in
 5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
 the event). Earlier days keep the old count. Talk time: 10 min/day on calls
-of 30+ s (from recordings), shown but gives no strikes. Owner-only flag for
+passing `TALKED` (`answered.ts`, owner Nov 30: no voicemail or AI screener;
+30-59 s needs a Callback/Appointment/Closed move), shown but gives no strikes. Owner-only flag for
 5+ different people dialed within 60 s (`findBursts`, last 7 days).
 Clicking a name opens their KPI analytics (`kpiProfile.ts`, `KpiProfile.tsx`,
 `/api/crm/kpis/[id]`): lead lists, call lengths, stages, outcomes, hours, days,

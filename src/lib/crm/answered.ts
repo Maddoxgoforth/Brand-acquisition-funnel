@@ -16,6 +16,17 @@ export const PERSON_ANSWERED = `(coalesce((e.data->>'recordingSeconds')::int, 0)
   WHEN ${NEXT_MOVE} IN ('not_interested', 'do_not_call') THEN (e.data->>'recordingSeconds')::int >= 15
   ELSE (e.data->>'recordingSeconds')::int >= 30 END)`;
 
+// Talk time is stricter (owner, Nov 30 2026: no voicemail or AI call screener).
+// Those often run 30-59 seconds, so a call that short only counts when the
+// lead was then moved to Callback / Appointment / Closed. 60+ seconds counts
+// if PERSON_ANSWERED does. A screener running past a minute that isn't marked
+// No answer can't be told apart without listening to it.
+export const TALK_SECONDS = 30;
+export const TALK_SURE_SECONDS = 60;
+export const TALKED = `(${PERSON_ANSWERED} AND (e.data->>'recordingSeconds')::int >= ${TALK_SECONDS}
+  AND ((e.data->>'recordingSeconds')::int >= ${TALK_SURE_SECONDS}
+    OR coalesce(${NEXT_MOVE} IN ('callback', 'appointment', 'closed'), false)))`;
+
 // Recordings cover whole days from here on. Leads last called before it
 // (or never called in the CRM) can only be judged by their column.
 const RECORDED_FROM = "2026-11-24 05:00:00+00";

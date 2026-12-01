@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PERSON_ANSWERED } from "./answered";
+import { PERSON_ANSWERED, TALKED, TALK_SECONDS, TALK_SURE_SECONDS } from "./answered";
 import { OPT_IN_SOURCES } from "./constants";
 import { query } from "./db";
 
@@ -10,7 +10,7 @@ import { query } from "./db";
 //    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
 //    (a person, not voicemail) picked up or it rang 15+ seconds, and a past lead
 //    only counts if no new opt-in was waiting to be called at that moment.
-//  - Talk time: minutes a day on calls that lasted 30+ seconds. Shown, no
+//  - Talk time: minutes a day on calls that pass TALKED (answered.ts). Shown, no
 //    strikes (owner hasn't asked for any).
 //  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
 //  - Plan mix: at least 30% yearly plans (Starter Yearly or Builder Yearly)
@@ -32,7 +32,8 @@ export const KPI = {
   minRingSeconds: 15,
   optInGraceMinutes: 5,
   talkMinutesPerDay: 10,
-  talkMinCallSeconds: 30,
+  talkMinCallSeconds: TALK_SECONDS,
+  talkSureSeconds: TALK_SURE_SECONDS,
   burstPeople: 5,
   burstSeconds: 60,
 } as const;
@@ -242,7 +243,7 @@ export async function kpiReport(onlyUserId: string | null): Promise<{ rules: typ
       `SELECT e.actor_id, to_char((e.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS d, ${PEOPLE_DIALED} AS n,
          count(DISTINCT ${PERSON})::int AS dialed,
          coalesce(sum((e.data->>'recordingSeconds')::int)
-           FILTER (WHERE (e.data->>'recordingSeconds')::int >= ${KPI.talkMinCallSeconds} AND ${PERSON_ANSWERED}), 0)::int AS talk
+           FILTER (WHERE ${TALKED}), 0)::int AS talk
        FROM crm_events e LEFT JOIN crm_leads l ON l.id = e.lead_id
        WHERE e.type = 'call' AND e.actor_id = ANY($1::text[])
          AND e.created_at >= ($2::date)::timestamp AT TIME ZONE '${TZ}'

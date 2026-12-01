@@ -88,8 +88,8 @@ export default function KpiProfile({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard highlight label="People dialed" value={String(t.people)} detail={`${t.calls} calls · ${t.counted} people count for the KPI`} />
             <StatCard label="Answered" value={String(t.connected)} detail={`${share(t.connected, t.people)} of people dialed picked up (voicemail not counted)`} />
-            <StatCard label="Conversations" value={String(t.conversations)} detail={`People who talked 30+ seconds · ${share(t.conversations, t.people)} of people dialed`} />
-            <StatCard highlight label="Talk time" value={clock(t.talkSeconds)} detail={`30+ second calls with a person · ${clock(t.recordedSeconds)} on all answered calls`} />
+            <StatCard label="Conversations" value={String(t.conversations)} detail={`People really talked to, no voicemail or AI screeners · ${share(t.conversations, t.people)} of people dialed`} />
+            <StatCard highlight label="Talk time" value={clock(t.talkSeconds)} detail={`Real conversations only, no voicemail or AI screeners · ${clock(t.recordedSeconds)} on all answered calls`} />
             <StatCard label="Avg conversation" value={t.avgConversation === null ? "–" : clock(t.avgConversation)} detail="Average 30+ second call" />
             <StatCard label="Longest call" value={t.longest ? clock(t.longest) : "–"} detail="Minutes:seconds" />
             <StatCard label="Booked / closed" value={`${t.booked} / ${t.closes}`} detail={`${share(t.closes, t.conversations)} closes per conversation`} />

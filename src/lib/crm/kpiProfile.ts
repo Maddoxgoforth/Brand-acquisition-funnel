@@ -1,7 +1,7 @@
 import "server-only";
 
 import { SOURCES, STATUSES, isOptInSource, type SourceId } from "./constants";
-import { PERSON_ANSWERED } from "./answered";
+import { PERSON_ANSWERED, TALKED } from "./answered";
 import { query } from "./db";
 import { COUNTS, KPI, PERSON, findBursts, type Burst } from "./kpis";
 
@@ -74,6 +74,7 @@ type Row = {
   ring: number | null;
   recording: boolean;
   connected: boolean;
+  talked: boolean;
   counts: boolean;
   waiting: boolean;
   stage: string | null;
@@ -84,7 +85,7 @@ type Row = {
 const labelOf = (source: string) => SOURCES.find((s) => s.id === source)?.label ?? source;
 const statusLabel = (id: string) => STATUSES.find((s) => s.id === id)?.label ?? id;
 const distinct = (rows: Row[]) => new Set(rows.map((r) => r.person)).size;
-const isConversation = (r: Row) => r.connected && (r.seconds ?? 0) >= KPI.talkMinCallSeconds;
+const isConversation = (r: Row) => r.talked;
 const talk = (rows: Row[]) => rows.filter(isConversation).reduce((n, r) => n + (r.seconds ?? 0), 0);
 
 export async function kpiProfile(
@@ -107,6 +108,7 @@ export async function kpiProfile(
            - (e.data->>'ringAt')::timestamptz)::int AS ring,
          e.data ? 'recordingSid' AS recording,
          ${PERSON_ANSWERED} AS connected,
+         ${TALKED} AS talked,
          ${COUNTS} AS counts,
          coalesce((e.data->>'optInsWaiting')::int, 0) > 0 AS waiting,
          (SELECT s.data->>'to' FROM crm_events s WHERE s.lead_id = e.lead_id AND s.type = 'status'
