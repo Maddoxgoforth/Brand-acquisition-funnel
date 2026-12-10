@@ -6,11 +6,16 @@
 //   Callback / Appointment / Closed     → person
 //   Not interested / Do not call        → person if 15+ sec (shorter = cleanup)
 //   not moved                           → person if 30+ sec
+// Any call of 3+ minutes is a person whatever the column (owner, Dec 10 2026:
+// voicemails and call screeners don't run that long, and a rep sometimes files
+// a real conversation under No answer).
 // SQL for a "call" event with alias e.
 const NEXT_MOVE = `(SELECT m.data->>'to' FROM crm_events m WHERE m.lead_id = e.lead_id AND m.type = 'status'
   AND m.created_at >= e.created_at AND m.created_at < e.created_at + interval '15 minutes'
   ORDER BY m.created_at LIMIT 1)`;
+export const SURE_PERSON_SECONDS = 180;
 export const PERSON_ANSWERED = `(coalesce((e.data->>'recordingSeconds')::int, 0) > 0 AND CASE
+  WHEN (e.data->>'recordingSeconds')::int >= ${SURE_PERSON_SECONDS} THEN true
   WHEN ${NEXT_MOVE} IN ('no_answer', 'no_answer_2', 'no_answer_3', 'no_show') THEN false
   WHEN ${NEXT_MOVE} IN ('callback', 'appointment', 'closed') THEN true
   WHEN ${NEXT_MOVE} IN ('not_interested', 'do_not_call') THEN (e.data->>'recordingSeconds')::int >= 15

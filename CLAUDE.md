@@ -610,7 +610,8 @@ linked from any public page and is `noindex`.
 - **Past leads order** (owner, Nov 30 2026; `pastLeadOrder.ts`): To dial shows
   applicants who said they're 18+ or have a job first, then the rest by `seq`.
 - **Voicemail never counts as an answer** (owner, Nov 29 2026;
-  `answered.ts`): `PERSON_ANSWERED` per call (length + next column),
+  `answered.ts`): `PERSON_ANSWERED` per call (length + next column; any
+  call of 3+ min counts as a person whatever the column, owner Dec 10 2026),
   `leadAnswered` per lead, used by answer rates, KPIs, talk time and graphs.
 - **Partner analytics** (owner only, Nov 29 2026; `partnerAnalytics.ts`,
   `PartnerAnalytics.tsx`, `/api/crm/partners/[id]/analytics`): click a partner
