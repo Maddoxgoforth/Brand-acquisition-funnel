@@ -5,12 +5,13 @@ import { OPT_IN_SOURCES } from "./constants";
 import { query } from "./db";
 
 // Closer KPIs and strikes (owner, Nov 24 2026).
-//  - Daily: 50 different people dialed every day, weekends included (Eastern
-//    time; owner, Nov 24 2026). Missing it = 1 strike.
+//  - Daily: 100 different people dialed every day from DIALS_FROM (owner,
+//    Dec 15 2026; 50 before that), weekends included (Eastern time; owner,
+//    Nov 24 2026). Missing it = 1 strike.
 //    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
 //    (a person, not voicemail) picked up or it rang 15+ seconds, and a past lead
 //    only counts if no new opt-in was waiting to be called at that moment.
-//  - Talk time: minutes a day on calls that pass TALKED (answered.ts). Shown, no
+//  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts). Shown, no
 //    strikes (owner hasn't asked for any).
 //  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
 //  - Plan mix: at least 30% yearly plans (Starter Yearly or Builder Yearly)
@@ -23,7 +24,11 @@ import { query } from "./db";
 // owner). The owner can remove a strike (excused day) or add one by hand.
 export const KPI = {
   start: "2026-11-25",
-  dialsPerDay: 50,
+  dialsPerDay: 100,
+  // Days before this keep the old goal, so the raise never gives strikes
+  // for days already worked under 50 (owner, Dec 15 2026).
+  dialsFrom: "2026-12-16",
+  oldDialsPerDay: 50,
   yearlyShare: 0.3,
   mixWindow: 10,
   strikeDays: 30,
@@ -31,7 +36,7 @@ export const KPI = {
   countRulesFrom: "2026-11-30",
   minRingSeconds: 15,
   optInGraceMinutes: 5,
-  talkMinutesPerDay: 10,
+  talkMinutesPerDay: 20, // owner, Dec 15 2026 (was 10)
   talkMinCallSeconds: TALK_SECONDS,
   talkSureSeconds: TALK_SURE_SECONDS,
   burstPeople: 5,
@@ -176,12 +181,12 @@ export async function giveDueStrikes(force = false) {
      )
      INSERT INTO crm_strikes (user_id, kind, period, reason)
      SELECT p.id, 'dials', days.d::text,
-            coalesce(x.n, 0) || ' dials that count on ' || to_char(days.d, 'Dy Mon FMDD') || ' (needs ' || $3::int || ')'
+            coalesce(x.n, 0) || ' dials that count on ' || to_char(days.d, 'Dy Mon FMDD') || ' (needs ' || (CASE WHEN days.d >= $4::date THEN $3::int ELSE $5::int END) || ')'
      FROM people p CROSS JOIN days
      LEFT JOIN dials x ON x.actor_id = p.id::text AND x.d = days.d
-     WHERE days.d > p.joined AND coalesce(x.n, 0) < $3::int
+     WHERE days.d > p.joined AND coalesce(x.n, 0) < (CASE WHEN days.d >= $4::date THEN $3::int ELSE $5::int END)
      ON CONFLICT (user_id, kind, period) DO NOTHING`,
-    [KPI.start, today, KPI.dialsPerDay]
+    [KPI.start, today, KPI.dialsPerDay, KPI.dialsFrom, KPI.oldDialsPerDay]
   );
 
   // Plan mix, checked for each finished week (Mon–Sun) since the start.

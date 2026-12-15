@@ -32,7 +32,7 @@ type Person = {
   strikes: Strike[];
 };
 type Report = {
-  rules: { start: string; dialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number;
+  rules: { start: string; dialsPerDay: number; dialsFrom: string; oldDialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number;
     countRulesFrom: string; minRingSeconds: number; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; talkSureSeconds: number; burstPeople: number };
   today: string;
   people: Person[];
@@ -46,6 +46,8 @@ const etTime = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
     timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   });
+// The dial goal for a day: the old goal before the raise (owner, Dec 15 2026).
+const need = (r: Report["rules"], date: string) => (date < r.dialsFrom ? r.oldDialsPerDay : r.dialsPerDay);
 const KIND = { dials: "Dials", plan_mix: "Plan mix", manual: "Added by owner" } as const;
 
 export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: (e: unknown) => void }) {
@@ -92,6 +94,11 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
         <div className="rounded-2xl border border-border bg-background p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-muted">Daily</p>
           <p className="mt-1 text-lg font-extrabold">{r.dialsPerDay} different people dialed every day</p>
+          {data.today < r.dialsFrom ? (
+            <p className="mt-1 text-xs font-bold text-amber-700">
+              Starts {day(`${r.dialsFrom}T12:00:00Z`)}. Until then it&apos;s {r.oldDialsPerDay}.
+            </p>
+          ) : null}
           <p className="text-sm text-muted">Every day including weekends, Eastern time. Calling the same person twice counts once.</p>
           <p className="mt-2 text-sm text-muted">
             {data.today < r.countRulesFrom ? `From ${day(`${r.countRulesFrom}T12:00:00Z`)}, a` : "A"} dial only counts if a
@@ -124,7 +131,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
 
       {data.people.map((p) => {
         const fired = p.activeStrikes >= r.strikesToFire;
-        const pct = Math.min(100, Math.round((p.dialsToday / r.dialsPerDay) * 100));
+        const pct = Math.min(100, Math.round((p.dialsToday / need(r, data.today)) * 100));
         const mixPct = p.mix.share === null ? null : Math.round(p.mix.share * 100);
         const strikes = p.strikes.filter((s) => showOld || s.active);
         return (
@@ -200,7 +207,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">Dials today</p>
                 <p className="mt-1 text-2xl font-extrabold">
                   {p.dialsToday}
-                  <span className="text-base text-muted"> / {r.dialsPerDay}</span>
+                  <span className="text-base text-muted"> / {need(r, data.today)}</span>
                 </p>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-border">
                   <div
@@ -235,7 +242,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">This week</p>
                 <div className="mt-2 flex gap-1">
                   {p.weekDays.map((d) => {
-                    const hit = d.dials >= r.dialsPerDay;
+                    const hit = d.dials >= need(r, d.date);
                     const missed = d.workday && !d.future && d.date < data.today && !hit && d.date >= r.start;
                     return (
                       <div
