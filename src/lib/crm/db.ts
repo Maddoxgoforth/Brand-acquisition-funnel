@@ -402,6 +402,22 @@ const SCHEMA = [
     secret text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
+  // Dec 15 2026 (owner): mailing address + wire routing number (for wires)
+  // and an optional Zelle name/phone. zelle: '' = not asked yet, 'yes', 'no'.
+  // Asked in a popup on the partner portal (PayoutInfoPopup).
+  `CREATE TABLE IF NOT EXISTS crm_partner_payout_extra (
+    partner_id uuid PRIMARY KEY REFERENCES crm_partners(id) ON DELETE CASCADE,
+    street text NOT NULL DEFAULT '',
+    street2 text NOT NULL DEFAULT '',
+    city text NOT NULL DEFAULT '',
+    state text NOT NULL DEFAULT '',
+    zip text NOT NULL DEFAULT '',
+    wire_routing text NOT NULL DEFAULT '',
+    zelle text NOT NULL DEFAULT '',
+    zelle_name text NOT NULL DEFAULT '',
+    zelle_phone text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
   // Content dashboard (Nov 16 2026): every post published through
   // bundle.social with its latest stats per platform, daily snapshots, and
   // account-level daily stats. Filled by syncContent() (lib/crm/content.ts).

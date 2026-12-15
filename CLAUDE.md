@@ -896,6 +896,14 @@ Maddox, Brand Acquisition or this site.
   (`PARTNER_PAYOUT_KEY`, `lib/crm/payoutDetails.ts`; no key = nothing saved).
   The partner only ever sees the last 4 digits; the owner's partner card has
   "Show full numbers" (`GET /api/crm/partners/[id]/payout-details`).
+- **Payout info popup** (owner, Dec 15 2026; `PayoutInfoPopup.tsx`,
+  `lib/crm/payoutExtra.ts`, table `crm_partner_payout_extra`): partners with
+  bank details but no mailing address get a popup on every portal page
+  (rendered by `Shell`): "We need more information from you for your payout"
+  → street, apt, city, state, ZIP, optional wire routing number. Then "! Get
+  payments with Zelle" → Continue (Zelle name + phone) or No. Shows until
+  both are answered. The owner sees address, wire routing and Zelle under
+  "Show full numbers" on the partner card.
 - **Payout periods** (`lib/crm/partnerBatches.ts`): sales grouped into 5-day
   Eastern-time periods from Nov 1 2026; 14 days after a period ends it is
   "Ready to approve" on the owner's card → Approve (amount frozen in

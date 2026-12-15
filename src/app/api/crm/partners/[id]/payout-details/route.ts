@@ -1,5 +1,6 @@
 import { crmRoute } from "@/lib/crm/api";
 import { payoutFull } from "@/lib/crm/payoutDetails";
+import { payoutExtra } from "@/lib/crm/payoutExtra";
 
 type Context = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,7 +15,7 @@ export async function GET(request: Request, { params }: Context) {
       const details = await payoutFull(id);
       if (details === "not_configured") return Response.json({ error: "Add PARTNER_PAYOUT_KEY in Vercel to read payout details." }, { status: 503 });
       if (!details) return Response.json({ error: "No payout details yet" }, { status: 404 });
-      return Response.json({ details }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ details: { ...details, extra: await payoutExtra(id) } }, { headers: { "Cache-Control": "no-store" } });
     },
     { ownerOnly: true }
   );

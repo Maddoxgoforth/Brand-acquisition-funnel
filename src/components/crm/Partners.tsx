@@ -60,7 +60,18 @@ const BATCH_LABEL: Record<Batch["status"], [string, string]> = {
   paid: ["Paid", "text-emerald-700"],
   carried: ["Carried over", "text-muted"],
 };
-type PayoutFull = NonNullable<PartnerRow["payoutMethod"]> & { routingNumber: string; accountNumber: string };
+type PayoutExtra = {
+  street: string;
+  street2: string;
+  city: string;
+  state: string;
+  zip: string;
+  wireRouting: string;
+  zelle: "" | "yes" | "no";
+  zelleName: string;
+  zellePhone: string;
+};
+type PayoutFull = NonNullable<PartnerRow["payoutMethod"]> & { routingNumber: string; accountNumber: string; extra: PayoutExtra | null };
 
 // Their bank details: masked until the owner clicks Show (fetched on demand,
 // never kept in the list data).
@@ -103,6 +114,27 @@ function PayoutMethod({ p, onError }: { p: PartnerRow; onError: (e: unknown) => 
           <p>
             Account: {full.accountNumber}{" "}
             <button type="button" className="text-xs font-bold text-accent" onClick={() => copy(full.accountNumber)}>copy</button>
+          </p>
+          {/* Dec 15 2026: address + wire routing + Zelle, from the partner's payout popup */}
+          <p className="font-sans sm:col-span-2">
+            <span className="font-bold">Address:</span>{" "}
+            {full.extra?.street
+              ? `${full.extra.street}${full.extra.street2 ? `, ${full.extra.street2}` : ""}, ${full.extra.city}, ${full.extra.state} ${full.extra.zip}`
+              : "not added yet (they're asked next time they open their portal)"}
+          </p>
+          {full.extra?.street ? (
+            <p>
+              Wire routing: {full.extra.wireRouting || `${full.routingNumber} (same as above)`}{" "}
+              <button type="button" className="text-xs font-bold text-accent" onClick={() => copy(full.extra?.wireRouting || full.routingNumber)}>copy</button>
+            </p>
+          ) : null}
+          <p className="font-sans">
+            <span className="font-bold">Zelle:</span>{" "}
+            {full.extra?.zelle === "yes"
+              ? `${full.extra.zelleName} · ${full.extra.zellePhone}`
+              : full.extra?.zelle === "no"
+                ? "said no"
+                : "not asked yet"}
           </p>
         </div>
       ) : null}

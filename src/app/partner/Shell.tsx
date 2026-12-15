@@ -1,7 +1,9 @@
 import Link from "next/link";
 
 import type { Partner } from "@/lib/crm/partners";
+import { payoutAsk } from "@/lib/crm/payoutExtra";
 import { partnerLogout } from "./actions";
+import PayoutInfoPopup from "./PayoutInfoPopup";
 
 const NAV = [
   {
@@ -50,9 +52,12 @@ function Icon({ d }: { d: string }) {
 // Sidebar + page frame for the signed-in affiliate pages (Nov 21 2026: the
 // portal says "Affiliate", top left "Media Affiliate" (Nov 25: owner dropped "Mad"), then the person's
 // name with "Affiliate" under it).
-export default function Shell({ partner, active, children }: { partner: Partner; active: string; children: React.ReactNode }) {
+export default async function Shell({ partner, active, children }: { partner: Partner; active: string; children: React.ReactNode }) {
+  // Dec 15 2026: partners with bank details but no address/Zelle answer get a popup.
+  const ask = await payoutAsk(partner.id);
   return (
     <div className="flex min-h-screen bg-white">
+      {ask ? <PayoutInfoPopup step={ask} name={partner.name} /> : null}
       <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r border-slate-200/70 bg-white px-3 pb-4 pt-5 md:flex">
         <div className="flex items-center gap-2 px-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-[5px] bg-slate-950 text-[10px] font-bold text-white">M</span>

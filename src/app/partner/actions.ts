@@ -1,11 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createPartnerSession, destroyPartnerSession, getPartnerSession } from "@/lib/crm/partnerAuth";
 import { checkPartnerLogin, createPartner } from "@/lib/crm/partners";
 import { addPartnerAsset, changePartnerPassword, deletePartnerAsset, updatePartnerName } from "@/lib/crm/partnerAccount";
 import { savePayoutDetails } from "@/lib/crm/payoutDetails";
+import { savePayoutAddress, savePayoutZelle } from "@/lib/crm/payoutExtra";
 import { isDemoId } from "@/lib/crm/partnerDemo";
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 800));
@@ -90,4 +92,35 @@ export async function changePartnerPasswordAction(formData: FormData) {
   const result = await changePartnerPassword(partner.id, text(formData, "current"), text(formData, "next"), text(formData, "confirm"));
   if (result !== "changed") await pause();
   redirect(result === "changed" ? "/partner/settings?saved=password" : `/partner/settings?error=${result}`);
+}
+
+// Payout info popup (Dec 15 2026): mailing address + wire routing, then Zelle.
+export type PopupState = { error: string; values?: Record<string, string> };
+
+export async function savePayoutAddressAction(_prev: PopupState, formData: FormData): Promise<PopupState> {
+  const partner = await signedIn();
+  if (isDemoId(partner.id)) return { error: "" };
+  const values = {
+    street: text(formData, "street"),
+    street2: text(formData, "street2"),
+    city: text(formData, "city"),
+    state: text(formData, "state"),
+    zip: text(formData, "zip"),
+    wireRouting: text(formData, "wireRouting"),
+  };
+  const result = await savePayoutAddress(partner.id, values);
+  // values go back so the form keeps what they typed (React resets it after submit)
+  if (result !== "saved") return { error: result, values };
+  revalidatePath("/partner", "layout");
+  return { error: "" };
+}
+
+export async function savePayoutZelleAction(_prev: PopupState, formData: FormData): Promise<PopupState> {
+  const partner = await signedIn();
+  if (isDemoId(partner.id)) return { error: "" };
+  const values = { zelleName: text(formData, "zelleName"), zellePhone: text(formData, "zellePhone") };
+  const result = await savePayoutZelle(partner.id, { choice: text(formData, "choice"), name: values.zelleName, phone: values.zellePhone });
+  if (result !== "saved") return { error: result, values };
+  revalidatePath("/partner", "layout");
+  return { error: "" };
 }
