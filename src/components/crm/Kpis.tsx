@@ -33,7 +33,7 @@ type Person = {
 };
 type Report = {
   rules: { start: string; dialsPerDay: number; dialsFrom: string; oldDialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number;
-    countRulesFrom: string; minRingSeconds: number; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; burstPeople: number };
+    countRulesFrom: string; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; burstPeople: number };
   today: string;
   people: Person[];
 };
@@ -101,8 +101,8 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
           ) : null}
           <p className="text-sm text-muted">Every day including weekends, Eastern time. Calling the same person twice counts once.</p>
           <p className="mt-2 text-sm text-muted">
-            {data.today < r.countRulesFrom ? `From ${day(`${r.countRulesFrom}T12:00:00Z`)}, a` : "A"} dial only counts if a
-            person answers (voicemail doesn&apos;t count) or it rings at least {r.minRingSeconds} seconds. Past leads only count when every new opt-in has been
+            Every call counts, however long it rings, unless it&apos;s spam dialing ({r.burstPeople}+ different
+            people within a minute). Past leads only count when every new opt-in has been
             called {`(opt-ins under ${r.optInGraceMinutes} minutes old don't block them).`}
           </p>
         </div>

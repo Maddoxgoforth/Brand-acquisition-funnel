@@ -3,7 +3,7 @@ import "server-only";
 import { SOURCES, STATUSES, isOptInSource, type SourceId } from "./constants";
 import { PERSON_ANSWERED, TALKED } from "./answered";
 import { query } from "./db";
-import { COUNTS, KPI, PERSON, findBursts, type Burst } from "./kpis";
+import { COUNTS, KPI, PERSON, SPAM_DIALED, findBursts, type Burst } from "./kpis";
 
 // One person's KPI analytics (KPIs tab → click their name; owner, Nov 29
 // 2026): where the leads they dialed came from, how long they talked, what
@@ -77,6 +77,7 @@ type Row = {
   talked: boolean;
   counts: boolean;
   waiting: boolean;
+  spam: boolean;
   stage: string | null;
   opt_at: string | Date;
   first_since_optin: boolean;
@@ -110,6 +111,7 @@ export async function kpiProfile(
          ${PERSON_ANSWERED} AS connected,
          ${TALKED} AS talked,
          ${COUNTS} AS counts,
+         ${SPAM_DIALED} AS spam,
          coalesce((e.data->>'optInsWaiting')::int, 0) > 0 AS waiting,
          (SELECT s.data->>'to' FROM crm_events s WHERE s.lead_id = e.lead_id AND s.type = 'status'
             AND s.created_at < e.created_at ORDER BY s.created_at DESC LIMIT 1) AS stage,
@@ -204,8 +206,8 @@ export async function kpiProfile(
       bucket("10+ min", (r) => r.connected && sec(r) >= 600),
     ],
     notCounted: [
-      { label: `No answer, rang under ${KPI.minRingSeconds} sec`, calls: late.filter((r) => !r.waiting).length },
-      { label: "Past lead, opt-ins waiting", calls: late.filter((r) => r.waiting).length },
+      { label: "Spam dialing (5+ people in a minute)", calls: late.filter((r) => r.spam).length },
+      { label: "Past lead, opt-ins waiting", calls: late.filter((r) => r.waiting && !r.spam).length },
     ],
     hours: Array.from({ length: 24 }, (_, hour) => {
       const mine = rows.filter((r) => r.h === hour);

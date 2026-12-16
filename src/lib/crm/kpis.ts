@@ -8,9 +8,11 @@ import { query } from "./db";
 //  - Daily: 100 different people dialed every day from DIALS_FROM (owner,
 //    Dec 15 2026; 50 before that), weekends included (Eastern time; owner,
 //    Nov 24 2026). Missing it = 1 strike.
-//    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
-//    (a person, not voicemail) picked up or it rang 10+ seconds (15 before Dec 16 2026), and a past lead
-//    only counts if no new opt-in was waiting to be called at that moment.
+//    From COUNT_RULES_FROM (owner, Nov 29 2026) a past lead only counts if no
+//    new opt-in was waiting to be called at that moment. Any call counts no
+//    matter how long it rang, unless it was spam dialing: part of a run of
+//    burstPeople+ different people within burstSeconds (owner, Dec 16 2026;
+//    before that it had to be answered or ring 10-15+ seconds).
 //  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts; only calls over a minute, owner Dec 16 2026). Shown, no
 //    strikes (owner hasn't asked for any).
 //  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
@@ -34,7 +36,6 @@ export const KPI = {
   strikeDays: 30,
   strikesToFire: 3,
   countRulesFrom: "2026-11-30",
-  minRingSeconds: 10, // owner, Dec 16 2026 (was 15)
   optInGraceMinutes: 5,
   talkMinutesPerDay: 20, // owner, Dec 15 2026 (was 10)
   talkMinCallSeconds: TALK_SECONDS,
@@ -47,16 +48,20 @@ const TZ = "America/New_York";
 // the same person twice counts once. Same phone number on two leads = one
 // person.
 export const PERSON = "coalesce(l.phone_e164, e.lead_id::text)";
-// ringAt / answeredAt / endAt come from Twilio (call-status); optInsWaiting
-// is saved by recordCall when a past lead is dialed. A call Twilio never
-// reported back on gets the benefit of the doubt after 10 minutes.
-// Ringing stops when anything picks up, so voicemail time isn't ring time.
-const CONNECTED_OR_RANG = `(${PERSON_ANSWERED}
-  OR coalesce(extract(epoch FROM coalesce((e.data->>'answeredAt')::timestamptz, (e.data->>'endAt')::timestamptz)
-       - (e.data->>'ringAt')::timestamptz) >= ${KPI.minRingSeconds}, false)
-  OR (NOT e.data ? 'endAt' AND e.created_at < now() - interval '10 minutes'))`;
+// Spam dialing (owner, Dec 16 2026): a call is in a 60-second window, started
+// by one of the same person's calls, in which they dialed burstPeople+
+// different people. Same rule as findBursts (the owner's quick-dial flag).
+export const SPAM_DIALED = `EXISTS (
+  SELECT 1 FROM crm_events s
+  WHERE s.type = 'call' AND s.actor_id = e.actor_id
+    AND s.created_at BETWEEN e.created_at - make_interval(secs => ${KPI.burstSeconds}) AND e.created_at
+    AND (SELECT count(DISTINCT coalesce(l2.phone_e164, x.lead_id::text))
+         FROM crm_events x LEFT JOIN crm_leads l2 ON l2.id = x.lead_id
+         WHERE x.type = 'call' AND x.actor_id = e.actor_id
+           AND x.created_at BETWEEN s.created_at AND s.created_at + make_interval(secs => ${KPI.burstSeconds})
+        ) >= ${KPI.burstPeople})`;
 export const COUNTS = `(e.created_at < ('${KPI.countRulesFrom}'::date)::timestamp AT TIME ZONE 'America/New_York'
-  OR (${CONNECTED_OR_RANG} AND coalesce((e.data->>'optInsWaiting')::int, 0) = 0))`;
+  OR (NOT ${SPAM_DIALED} AND coalesce((e.data->>'optInsWaiting')::int, 0) = 0))`;
 const PEOPLE_DIALED = `count(DISTINCT ${PERSON}) FILTER (WHERE ${COUNTS})::int`;
 
 // New opt-ins (last 7 days) nobody has called yet, past the grace period, that this person

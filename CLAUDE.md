@@ -737,9 +737,10 @@ removed). Strikes expire 30 days after given; 3 active = "fired" flag (the
 owner deactivates the account himself). Owner can remove (excuse), restore,
 or add strikes. Members see only their own card. `giveDueStrikes` runs from
 the board refresh (at most every 10 min) and the KPI page.
-From Nov 30 2026 (`countRulesFrom`, owner Nov 29) a dial counts only if it
-a person answered or it rang 10+ s (owner Dec 16; was 15) (`ringAt`/`answeredAt`/`endAt` saved on the call
-event by `twilio/call-status`), and a past lead counts only if no opt-in
+Any call counts as a dial however long it rang (owner Dec 16 2026; before
+that it had to be answered or ring 10-15+ s), except spam dialing: calls in a
+60 s window with 5+ different people (`SPAM_DIALED`, same rule as
+`findBursts`). From Nov 30 2026 (`countRulesFrom`) a past lead counts only if no opt-in
 5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
 the event). Earlier days keep the old count. Talk time: 20 min/day (owner Dec 15)
 on calls passing `TALKED` (`answered.ts`, owner Nov 30: no voicemail or AI screener;
