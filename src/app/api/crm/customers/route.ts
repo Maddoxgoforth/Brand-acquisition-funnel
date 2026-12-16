@@ -1,7 +1,7 @@
 import { crmRoute, noAccess, readJson } from "@/lib/crm/api";
 import { sessionActor } from "@/lib/crm/auth";
-import { isCustomerStatus } from "@/lib/crm/constants";
-import { NotACustomerError, listCustomers, setCustomerNotes, setCustomerStatus } from "@/lib/crm/customers";
+import { isCustomerStatus, zonedTimeToIso } from "@/lib/crm/constants";
+import { NotACustomerError, type CustomerSale, listCustomers, setCustomerNotes, setCustomerStatus } from "@/lib/crm/customers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,7 +14,11 @@ export async function GET(request: Request) {
   });
 }
 
-// { id, status }: move a customer to another column.
+// { id, status, call? }: move a customer to another column. Mid- and
+// High-ticket call booked need call: { date: "2026-12-20", time: "15:00",
+// timeZone: "America/New_York" } (owner, Dec 16 2026). Mid- and
+// High-ticket closed need sale: { price, cash, split? } — total price, cash
+// collected (dollars), and optional text on how payments were split.
 // { id, notes: { field: text } }: save check-in notes.
 export async function POST(request: Request) {
   return crmRoute(request, async (session) => {
@@ -28,8 +32,33 @@ export async function POST(request: Request) {
     if (!b || typeof b.id !== "string" || !UUID.test(b.id) || !isCustomerStatus(b.status)) {
       return Response.json({ error: "Invalid request" }, { status: 400 });
     }
+    let call: { at: string; timeZone: string } | null = null;
+    if (b.call) {
+      const c = b.call as Record<string, unknown>;
+      const at =
+        typeof c.date === "string" && typeof c.time === "string" && typeof c.timeZone === "string"
+          ? zonedTimeToIso(c.date, c.time, c.timeZone)
+          : null;
+      if (!at) return Response.json({ error: "Pick a valid date, time and time zone." }, { status: 400 });
+      call = { at, timeZone: c.timeZone as string };
+    }
+    let sale: CustomerSale | null = null;
+    if (b.sale && typeof b.sale === "object") {
+      const s = b.sale as Record<string, unknown>;
+      const money = (v: unknown) => {
+        const n = Math.round(Number(String(v ?? "").replace(/[$,\s]/g, "")) * 100) / 100;
+        return String(v ?? "").trim() && Number.isFinite(n) && n >= 0 && n <= 1_000_000 ? n : null;
+      };
+      const price = money(s.price);
+      const cash = money(s.cash);
+      if (!price) return Response.json({ error: "Enter the total price they closed for." }, { status: 400 });
+      if (cash === null) return Response.json({ error: "Enter the cash collected." }, { status: 400 });
+      if (cash > price) return Response.json({ error: "Cash collected can't be more than the total price." }, { status: 400 });
+      const split = typeof s.split === "string" ? s.split.trim().slice(0, 2000) : "";
+      sale = { price, cash, split: split || null };
+    }
     try {
-      const lead = await setCustomerStatus(b.id, b.status, sessionActor(session));
+      const lead = await setCustomerStatus(b.id, b.status, sessionActor(session), call, sale);
       if (!lead) return Response.json({ error: "Lead not found" }, { status: 404 });
       return Response.json({ lead });
     } catch (e) {

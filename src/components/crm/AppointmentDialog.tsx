@@ -42,24 +42,34 @@ function splitTime(time: string) {
 
 // Asked whenever a lead moves into "Appointment scheduled" or "Callback"
 // (or that time is changed). Cancelling leaves the lead where it was.
+// `strategy` is the Customers board's Mid/High-ticket call booked: the time
+// is required there (owner, Dec 16 2026), so there's no "Save without a time".
 export default function AppointmentDialog({
   lead,
   kind = "appointment",
+  strategy,
   onCancel,
   onConfirm,
 }: {
   lead: Lead;
   kind?: "appointment" | "callback";
+  strategy?: { label: string; at: string | null; timeZone: string | null };
   onCancel: () => void;
   // Resolves to null when saved, or to an error message to show. Called
   // with null for "Save without a time".
   onConfirm: (appointment: AppointmentInput | null) => Promise<string | null>;
 }) {
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const startZone = lead.appointmentTz ?? localZone;
-  const callback = kind === "callback";
+  const startZone = (strategy ? strategy.timeZone : lead.appointmentTz) ?? localZone;
+  const callback = kind === "callback" && !strategy;
   // Prefill only when changing the time of the same kind.
-  const existing = lead.appointmentAt && lead.status === kind ? partsIn(lead.appointmentAt, startZone) : null;
+  const existing = strategy
+    ? strategy.at
+      ? partsIn(strategy.at, startZone)
+      : null
+    : lead.appointmentAt && lead.status === kind
+      ? partsIn(lead.appointmentAt, startZone)
+      : null;
 
   // Plain dropdowns instead of the browser's time box: Safari's time box
   // can reject a half-typed time with "Invalid value" and block saving.
@@ -102,10 +112,12 @@ export default function AppointmentDialog({
         className="w-full max-w-sm rounded-2xl border border-border bg-background p-6 shadow-lg"
       >
         <p className="text-xs font-bold uppercase tracking-widest text-accent">
-          {callback ? "Callback" : "Appointment scheduled"}
+          {strategy ? strategy.label : callback ? "Callback" : "Appointment scheduled"}
         </p>
         <h2 className="mt-1 text-xl font-extrabold">
-          {callback
+          {strategy
+            ? `When is the strategy call with ${lead.name || "this customer"}?`
+            : callback
             ? `When should you call ${lead.name || "this lead"} back?`
             : `When are you talking to ${lead.name || "this lead"}?`}
         </h2>
@@ -155,13 +167,13 @@ export default function AppointmentDialog({
             disabled={busy}
             className="rounded-full bg-accent px-6 py-2.5 font-bold text-white hover:bg-accent-dim disabled:opacity-40"
           >
-            {busy ? "Saving…" : callback ? "Save callback" : "Save appointment"}
+            {busy ? "Saving…" : strategy ? "Save call time" : callback ? "Save callback" : "Save appointment"}
           </button>
           <button type="button" onClick={onCancel} className="px-3 font-bold text-muted hover:text-foreground">
             Cancel
           </button>
         </div>
-        <button
+        {strategy ? null : <button
           type="button"
           disabled={busy}
           onClick={async () => {
@@ -176,7 +188,7 @@ export default function AppointmentDialog({
           className="mt-4 text-sm font-bold text-accent hover:underline disabled:opacity-40"
         >
           {existing ? "Remove the time" : "Save without a time"}
-        </button>
+        </button>}
       </form>
     </div>
   );

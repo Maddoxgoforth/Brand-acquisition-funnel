@@ -260,6 +260,17 @@ const SCHEMA = [
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_moved_at timestamptz`,
   // Answers from the 7-day check-in call, keyed by CHECKIN_NOTE_FIELDS ids.
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_notes jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // When the mid/high-ticket strategy call is (required to move a customer
+  // into a call-booked column; owner, Dec 16 2026) and the time zone it was
+  // set in.
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_call_at timestamptz`,
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_call_tz text`,
+  // Mid/high-ticket close (owner, Dec 16 2026): total price sold for and cash
+  // collected (both required to move into Mid- or High-ticket closed; cash
+  // collected is what gets tracked), plus how payments were split (optional).
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_close_price numeric(10,2)`,
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_cash_collected numeric(10,2)`,
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_payment_split text`,
   `CREATE INDEX IF NOT EXISTS crm_leads_cust_idx ON crm_leads (cust_status, cust_next_at) WHERE cust_status IS NOT NULL`,
   // Every customer closed before the board existed joins it once: closed
   // within the last 7 days -> Closed · Base44 (check-in 7 days after the

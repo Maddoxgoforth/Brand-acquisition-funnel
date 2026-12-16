@@ -209,6 +209,13 @@ export type Lead = {
   customerStatus: CustomerStatusId | null;
   customerNextAt: string | null;
   customerMovedAt: string | null;
+  // Strategy call time, set when moved to Mid- or High-ticket call booked.
+  customerCallAt: string | null;
+  customerCallTz: string | null;
+  // Mid/high-ticket close: total price, cash collected, how payments split.
+  customerClosePrice: number | null;
+  customerCashCollected: number | null;
+  customerPaymentSplit: string | null;
   // Answers from the 7-day check-in call (CHECKIN_NOTE_FIELDS keys), so
   // whoever runs the strategy call has them.
   customerNotes: Record<string, string>;
@@ -231,6 +238,12 @@ export const CUSTOMER_STATUSES = [
   { id: "not_interested", label: "Not interested", hint: "Back to Check-in in 14 days" },
 ] as const;
 export type CustomerStatusId = (typeof CUSTOMER_STATUSES)[number]["id"];
+// Moving a customer into one of these needs the call's date and time
+// (owner, Dec 16 2026).
+export const CUSTOMER_CALL_STATUSES: readonly string[] = ["mid_call", "high_call"];
+export const needsCallTime = (id: string) => CUSTOMER_CALL_STATUSES.includes(id);
+// Moving into these needs the amount it closed for (owner, Dec 16 2026).
+export const needsCloseAmount = (id: string) => id === "mid_closed" || id === "high_closed";
 export function isCustomerStatus(value: unknown): value is CustomerStatusId {
   return CUSTOMER_STATUSES.some((s) => s.id === value);
 }

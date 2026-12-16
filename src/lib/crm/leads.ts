@@ -85,6 +85,11 @@ export type LeadRow = {
   cust_next_at?: string | Date | null;
   cust_moved_at?: string | Date | null;
   cust_notes?: Record<string, string> | string | null;
+  cust_call_at?: string | Date | null;
+  cust_call_tz?: string | null;
+  cust_close_price?: string | number | null;
+  cust_cash_collected?: string | number | null;
+  cust_payment_split?: string | null;
   created_at: string | Date;
   updated_at: string | Date;
 };
@@ -170,6 +175,11 @@ function toLead(row: LeadRow): Lead {
     customerStatus: isCustomerStatus(row.cust_status) ? row.cust_status : null,
     customerNextAt: iso(row.cust_next_at ?? null),
     customerMovedAt: iso(row.cust_moved_at ?? null),
+    customerCallAt: iso(row.cust_call_at ?? null),
+    customerCallTz: row.cust_call_tz ?? null,
+    customerClosePrice: row.cust_close_price == null ? null : Number(row.cust_close_price),
+    customerCashCollected: row.cust_cash_collected == null ? null : Number(row.cust_cash_collected),
+    customerPaymentSplit: row.cust_payment_split ?? null,
     customerNotes:
       (typeof row.cust_notes === "string" ? JSON.parse(row.cust_notes) : row.cust_notes) ?? {},
     createdAt: iso(row.created_at)!,

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { CHECKIN_NOTE_IDS, CUSTOMER_STATUSES, customerStatusLabel, type Actor, type CustomerStatusId, type Lead } from "./constants";
+import { CHECKIN_NOTE_IDS, CUSTOMER_STATUSES, customerStatusLabel, needsCallTime, needsCloseAmount, type Actor, type CustomerStatusId, type Lead } from "./constants";
 import { query } from "./db";
 import { getLead, leadFromRow, type LeadRow } from "./leads";
 
@@ -23,27 +23,59 @@ export async function listCustomers(): Promise<Lead[]> {
 
 export class NotACustomerError extends Error {}
 
+export type CustomerSale = { price: number; cash: number; split: string | null };
+
 // Moves a customer to another column. Not interested schedules the next
 // check-in 14 days out; Closed · Base44 schedules one 7 days out; every other
-// column has none.
-export async function setCustomerStatus(id: string, to: CustomerStatusId, actor: Actor): Promise<Lead | null> {
+// column has none. Mid- and High-ticket call booked need the call's time
+// (`call`, owner Dec 16 2026); it can also be changed while staying put.
+// Check-in, No answer, Not interested and Base44 clear it; the closed
+// columns keep it. Mid- and High-ticket closed need the `sale`: total price
+// and cash collected, split optional (owner, Dec 16 2026); leaving the closed
+// columns clears it.
+export async function setCustomerStatus(
+  id: string,
+  to: CustomerStatusId,
+  actor: Actor,
+  call: { at: string; timeZone: string } | null = null,
+  sale: CustomerSale | null = null
+): Promise<Lead | null> {
   const current = await getLead(id);
   if (!current) return null;
   if (!current.customerStatus) throw new NotACustomerError("This lead isn't on the Customers board.");
-  if (current.customerStatus === to) return current;
+  if (needsCallTime(to) && !call) throw new NotACustomerError("Pick the date and time of the call.");
+  if (needsCloseAmount(to) && !sale) throw new NotACustomerError("Enter the total price and the cash collected.");
+  if (current.customerStatus === to && !call && !sale) return current;
   const days = to === "not_interested" ? RETRY_AFTER_DAYS : to === "base44" ? CHECKIN_AFTER_DAYS : null;
+  const clear = ["base44", "checkin", "no_answer", "not_interested"].includes(to);
+  const moving = current.customerStatus !== to;
   const rows = await query<LeadRow>(
     `UPDATE crm_leads
      SET cust_status = $2,
-         cust_next_at = CASE WHEN $3::int IS NULL THEN NULL ELSE now() + $3::int * interval '1 day' END,
-         cust_moved_at = now(), updated_at = now()
+         cust_next_at = CASE WHEN NOT $7 THEN cust_next_at WHEN $3::int IS NULL THEN NULL ELSE now() + $3::int * interval '1 day' END,
+         cust_moved_at = CASE WHEN $7 THEN now() ELSE cust_moved_at END,
+         cust_call_at = CASE WHEN $4::timestamptz IS NOT NULL THEN $4::timestamptz WHEN $6 THEN NULL ELSE cust_call_at END,
+         cust_call_tz = CASE WHEN $4::timestamptz IS NOT NULL THEN $5 WHEN $6 THEN NULL ELSE cust_call_tz END,
+         cust_close_price = CASE WHEN $8::numeric IS NOT NULL THEN $8::numeric
+                                 WHEN $2 IN ('mid_closed', 'high_closed') THEN cust_close_price ELSE NULL END,
+         cust_cash_collected = CASE WHEN $8::numeric IS NOT NULL THEN $9::numeric
+                                    WHEN $2 IN ('mid_closed', 'high_closed') THEN cust_cash_collected ELSE NULL END,
+         cust_payment_split = CASE WHEN $8::numeric IS NOT NULL THEN $10::text
+                                   WHEN $2 IN ('mid_closed', 'high_closed') THEN cust_payment_split ELSE NULL END,
+         updated_at = now()
      WHERE id = $1 RETURNING *`,
-    [id, to, days]
+    [id, to, days, call?.at ?? null, call?.timeZone ?? null, clear, moving,
+     sale?.price ?? null, sale?.cash ?? null, sale?.split || null]
   );
   await query(
     `INSERT INTO crm_events (lead_id, type, data, actor_id, actor_name)
      VALUES ($1, 'customer', $2::jsonb, $3, $4)`,
-    [id, JSON.stringify({ from: current.customerStatus, to }), actor.id, actor.name]
+    [
+      id,
+      JSON.stringify({ from: current.customerStatus, to, ...(call ? { callAt: call.at, callTz: call.timeZone } : {}), ...(sale ? { price: sale.price, cash: sale.cash, ...(sale.split ? { split: sale.split } : {}) } : {}) }),
+      actor.id,
+      actor.name,
+    ]
   );
   return rows[0] ? leadFromRow(rows[0]) : null;
 }

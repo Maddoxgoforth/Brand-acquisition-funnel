@@ -17,6 +17,8 @@ import LiveCallBadge from "./LiveCallBadge";
 // Closed leads land in "Closed · Base44" owned by their closer, move
 // themselves to Check-in 7 days later (Slack + Discord ping), and Not
 // interested comes back to Check-in after 14 days.
+const usd = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+
 const ACCENT: Record<CustomerStatusId, string> = {
   base44: "bg-emerald-500",
   checkin: "bg-sky-500",
@@ -151,6 +153,16 @@ export default function Customers({
                   {Object.keys(lead.customerNotes).length ? (
                     <p className="mt-0.5 mr-1 inline-block rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-bold text-accent">
                       📝 Check-in notes{lead.customerNotes.fit ? ` · ${lead.customerNotes.fit.slice(0, 30)}` : ""}
+                    </p>
+                  ) : null}
+                  {lead.customerCallAt && (status.id === "mid_call" || status.id === "high_call") ? (
+                    <p className="mt-0.5 truncate rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-bold text-violet-800">
+                      📅 Call {formatAppointment(lead.customerCallAt, lead.customerCallTz)}
+                    </p>
+                  ) : null}
+                  {lead.customerCashCollected != null && (status.id === "mid_closed" || status.id === "high_closed") ? (
+                    <p className="mt-0.5 truncate rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      💵 {usd(lead.customerCashCollected)} collected · {usd(lead.customerClosePrice ?? 0)} total
                     </p>
                   ) : null}
                   {lead.customerNextAt && (status.id === "base44" || status.id === "not_interested") ? (

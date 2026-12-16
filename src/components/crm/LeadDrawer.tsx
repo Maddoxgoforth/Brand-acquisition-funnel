@@ -274,6 +274,34 @@ export default function LeadDrawer({
                 </button>
               ))}
             </div>
+            {lead.customerStatus === "mid_call" || lead.customerStatus === "high_call" ? (
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-background-elevated px-4 py-3 text-sm">
+                <span>
+                  <span className="font-bold">Strategy call: </span>
+                  {lead.customerCallAt ? formatAppointment(lead.customerCallAt, lead.customerCallTz) : "No time set"}
+                </span>
+                <button type="button" onClick={() => onCustomerMove(lead.customerStatus!)} className="font-bold text-accent hover:underline">
+                  Change
+                </button>
+              </div>
+            ) : null}
+            {lead.customerStatus === "mid_closed" || lead.customerStatus === "high_closed" ? (
+              <div className="mt-3 rounded-xl bg-background-elevated px-4 py-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span>
+                    <span className="font-bold">Cash collected: </span>
+                    {lead.customerCashCollected != null ? `$${lead.customerCashCollected.toLocaleString("en-US")}` : "Not entered"}
+                    {lead.customerClosePrice != null ? ` of $${lead.customerClosePrice.toLocaleString("en-US")} total` : ""}
+                  </span>
+                  <button type="button" onClick={() => onCustomerMove(lead.customerStatus!)} className="font-bold text-accent hover:underline">
+                    Edit
+                  </button>
+                </div>
+                {lead.customerPaymentSplit ? (
+                  <p className="mt-1 whitespace-pre-wrap text-muted">{lead.customerPaymentSplit}</p>
+                ) : null}
+              </div>
+            ) : null}
           </section>
           ) : (
           <section>

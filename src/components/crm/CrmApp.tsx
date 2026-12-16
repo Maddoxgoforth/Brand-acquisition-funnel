@@ -17,6 +17,9 @@ import {
   classifyField,
   type Access,
   type CustomerStatusId,
+  customerStatusLabel,
+  needsCallTime,
+  needsCloseAmount,
   type Lead,
   type LeadEvent,
   type SourceId,
@@ -25,6 +28,7 @@ import {
 import AddLeadsDialog from "./AddLeadsDialog";
 import AppointmentDialog from "./AppointmentDialog";
 import CloseDialog from "./CloseDialog";
+import CustomerSaleDialog from "./CustomerSaleDialog";
 import Board from "./Board";
 import CallBar from "./CallBar";
 import Analytics from "./Analytics";
@@ -153,9 +157,31 @@ export default function CrmApp({
     };
   }, [view, report]);
 
+  // A customer waiting for its call time (Mid/High-ticket call booked) or
+  // its sale (Mid/High-ticket closed) before it can move (owner, Dec 16 2026).
+  const [customerAsk, setCustomerAsk] = useState<{ lead: Lead; status: CustomerStatusId } | null>(null);
+
+  async function saveCustomerMove(lead: Lead, status: CustomerStatusId, extra: Record<string, unknown>) {
+    try {
+      const data = await crmFetch<{ lead: Lead }>("/api/crm/customers", {
+        method: "POST",
+        body: { id: lead.id, status, ...extra },
+      });
+      putLead(data.lead);
+      setCustomerAsk(null);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : "Couldn't save.";
+    }
+  }
+
   async function moveCustomer(lead: Lead, status: CustomerStatusId) {
     if (busyWithSomeoneElse(lead, user.id)) {
       report(new Error(`${lead.liveCall!.byName} is on a call with ${lead.name || "this customer"} right now.`));
+      return;
+    }
+    if (needsCallTime(status) || needsCloseAmount(status)) {
+      setCustomerAsk({ lead, status });
       return;
     }
     setCustomers((list) => list?.map((l) => (l.id === lead.id ? { ...l, customerStatus: status } : l)) ?? list);
@@ -809,6 +835,32 @@ export default function CrmApp({
               return e instanceof Error ? e.message : "Couldn't save the appointment.";
             }
           }}
+        />
+      ) : null}
+
+      {customerAsk && needsCallTime(customerAsk.status) ? (
+        <AppointmentDialog
+          key={`${customerAsk.lead.id}-${customerAsk.status}`}
+          lead={customerAsk.lead}
+          strategy={{
+            label: customerStatusLabel(customerAsk.status),
+            at: customerAsk.lead.customerCallAt,
+            timeZone: customerAsk.lead.customerCallTz,
+          }}
+          onCancel={() => setCustomerAsk(null)}
+          onConfirm={(call) =>
+            call ? saveCustomerMove(customerAsk.lead, customerAsk.status, { call }) : Promise.resolve("Pick the date and time of the call.")
+          }
+        />
+      ) : null}
+
+      {customerAsk && needsCloseAmount(customerAsk.status) ? (
+        <CustomerSaleDialog
+          key={`${customerAsk.lead.id}-${customerAsk.status}`}
+          lead={customerAsk.lead}
+          label={customerStatusLabel(customerAsk.status)}
+          onCancel={() => setCustomerAsk(null)}
+          onConfirm={(sale) => saveCustomerMove(customerAsk.lead, customerAsk.status, { sale })}
         />
       ) : null}
 
