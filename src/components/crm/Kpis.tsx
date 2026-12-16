@@ -33,7 +33,7 @@ type Person = {
 };
 type Report = {
   rules: { start: string; dialsPerDay: number; dialsFrom: string; oldDialsPerDay: number; yearlyShare: number; mixWindow: number; strikeDays: number; strikesToFire: number;
-    countRulesFrom: string; minRingSeconds: number; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; talkSureSeconds: number; burstPeople: number };
+    countRulesFrom: string; minRingSeconds: number; optInGraceMinutes: number; talkMinutesPerDay: number; talkMinCallSeconds: number; burstPeople: number };
   today: string;
   people: Person[];
 };
@@ -110,7 +110,7 @@ export default function Kpis({ isOwner, onError }: { isOwner: boolean; onError: 
           <p className="text-xs font-bold uppercase tracking-widest text-muted">Talk time</p>
           <p className="mt-1 text-lg font-extrabold">{r.talkMinutesPerDay} minutes of talk time every day</p>
           <p className="text-sm text-muted">
-            Only real conversations count. Voicemails, AI call screeners and quick hang-ups don&apos;t. A call of {r.talkMinCallSeconds}–{r.talkSureSeconds - 1} seconds only counts if you move the lead to Callback, Appointment or Closed right after it. No strike
+            Only calls over a minute count. Voicemails and AI call screeners don&apos;t. No strike
             for missing this one.
           </p>
         </div>

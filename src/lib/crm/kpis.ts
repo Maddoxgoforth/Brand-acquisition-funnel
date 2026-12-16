@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PERSON_ANSWERED, TALKED, TALK_SECONDS, TALK_SURE_SECONDS } from "./answered";
+import { PERSON_ANSWERED, TALKED, TALK_SECONDS } from "./answered";
 import { OPT_IN_SOURCES } from "./constants";
 import { query } from "./db";
 
@@ -11,7 +11,7 @@ import { query } from "./db";
 //    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
 //    (a person, not voicemail) picked up or it rang 15+ seconds, and a past lead
 //    only counts if no new opt-in was waiting to be called at that moment.
-//  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts). Shown, no
+//  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts; only calls over a minute, owner Dec 16 2026). Shown, no
 //    strikes (owner hasn't asked for any).
 //  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
 //  - Plan mix: at least 30% yearly plans (Starter Yearly or Builder Yearly)
@@ -38,7 +38,6 @@ export const KPI = {
   optInGraceMinutes: 5,
   talkMinutesPerDay: 20, // owner, Dec 15 2026 (was 10)
   talkMinCallSeconds: TALK_SECONDS,
-  talkSureSeconds: TALK_SURE_SECONDS,
   burstPeople: 5,
   burstSeconds: 60,
 } as const;
