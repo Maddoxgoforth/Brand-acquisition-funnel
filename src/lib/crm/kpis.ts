@@ -9,7 +9,7 @@ import { query } from "./db";
 //    Dec 15 2026; 50 before that), weekends included (Eastern time; owner,
 //    Nov 24 2026). Missing it = 1 strike.
 //    From COUNT_RULES_FROM (owner, Nov 29 2026) a dial only counts if the lead
-//    (a person, not voicemail) picked up or it rang 15+ seconds, and a past lead
+//    (a person, not voicemail) picked up or it rang 10+ seconds (15 before Dec 16 2026), and a past lead
 //    only counts if no new opt-in was waiting to be called at that moment.
 //  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts; only calls over a minute, owner Dec 16 2026). Shown, no
 //    strikes (owner hasn't asked for any).
@@ -34,7 +34,7 @@ export const KPI = {
   strikeDays: 30,
   strikesToFire: 3,
   countRulesFrom: "2026-11-30",
-  minRingSeconds: 15,
+  minRingSeconds: 10, // owner, Dec 16 2026 (was 15)
   optInGraceMinutes: 5,
   talkMinutesPerDay: 20, // owner, Dec 15 2026 (was 10)
   talkMinCallSeconds: TALK_SECONDS,

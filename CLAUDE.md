@@ -738,7 +738,7 @@ owner deactivates the account himself). Owner can remove (excuse), restore,
 or add strikes. Members see only their own card. `giveDueStrikes` runs from
 the board refresh (at most every 10 min) and the KPI page.
 From Nov 30 2026 (`countRulesFrom`, owner Nov 29) a dial counts only if it
-a person answered or it rang 15+ s (`ringAt`/`answeredAt`/`endAt` saved on the call
+a person answered or it rang 10+ s (owner Dec 16; was 15) (`ringAt`/`answeredAt`/`endAt` saved on the call
 event by `twilio/call-status`), and a past lead counts only if no opt-in
 5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
 the event). Earlier days keep the old count. Talk time: 20 min/day (owner Dec 15)
