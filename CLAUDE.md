@@ -746,6 +746,15 @@ the event). Earlier days keep the old count. Talk time: 20 min/day (owner Dec 15
 on calls passing `TALKED` (`answered.ts`, owner Nov 30: no voicemail or AI screener;
 Dec 16: only calls over a minute, 61+ s), shown but gives no strikes. Owner-only flag for
 5+ different people dialed within 60 s (`findBursts`, last 7 days).
+**Customers board extras** (owner, Dec 16 2026): moving a customer into
+Mid-/High-ticket call booked requires the strategy call time
+(`cust_call_at`/`cust_call_tz`, AppointmentDialog with `strategy`, no
+"save without a time"); Mid-/High-ticket closed requires total price and cash
+collected (`cust_close_price`, `cust_cash_collected`; cash collected is what's
+tracked) plus an optional payment-split note (`cust_payment_split`,
+`CustomerSaleDialog`). Enforced in `setCustomerStatus`. **On calls now**
+(Dashboard, everyone): `LiveCallsNow` polls `/api/crm/live-calls` every 5 s.
+
 Clicking a name opens their KPI analytics (`kpiProfile.ts`, `KpiProfile.tsx`,
 `/api/crm/kpis/[id]`): lead lists, call lengths, stages, outcomes, hours, days,
 every call with its recording. Owner: anyone; members: only themselves.

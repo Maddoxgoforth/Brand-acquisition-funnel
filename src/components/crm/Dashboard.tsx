@@ -10,6 +10,7 @@ import {
   type Lead,
 } from "@/lib/crm/constants";
 import Bounties from "./Bounties";
+import LiveCallsNow from "./LiveCallsNow";
 import { ChartContext, RangePicker, StatCard, frameOf, percent, rangeText, useStats } from "./statsUi";
 
 const duration = (s: number | null) => (s === null ? "–" : formatDuration(s));
@@ -124,6 +125,8 @@ export default function Dashboard({
     <div className="mx-auto w-full max-w-6xl space-y-8 p-6">
       <RangePicker frame={frame} onChange={setFrame} />
       <p className="-mt-5 text-xs text-muted">Click any number with 📈 to see it on a graph over time.</p>
+
+      <LiveCallsNow me={me} />
 
       <Bounties owner={me === "owner"} onError={onError} />
 

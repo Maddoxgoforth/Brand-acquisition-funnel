@@ -1736,3 +1736,18 @@ export async function callRecordingSid(leadId: string, eventId: number): Promise
   );
   return rows[0]?.sid ?? null;
 }
+
+export type LiveCallRow = { leadId: string; leadName: string; call: LiveCall };
+
+// Every call happening right now (ringing or connected), longest first, for
+// the Dashboard's "On calls now" box (owner, Dec 16 2026).
+export async function liveCalls(): Promise<LiveCallRow[]> {
+  const rows = await query<LeadRow>(
+    `SELECT * FROM crm_leads WHERE live_call_state IN ('dialing', 'live')
+       AND live_call_at > now() - interval '4 hours'`
+  );
+  return rows
+    .map((row) => ({ leadId: row.id, leadName: row.name || row.phone || "a lead", call: liveCallOf(row) }))
+    .filter((r): r is LiveCallRow => r.call !== null)
+    .sort((a, b) => a.call.since.localeCompare(b.call.since));
+}
