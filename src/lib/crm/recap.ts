@@ -10,10 +10,10 @@ import { KPI, kpiReport } from "./kpis";
 // it (GET /api/crm/recap with the DAILY_RECAP_KEY header). It used to read
 // the Discord channels and broke when the opt-in posts were renamed, so it
 // said 0 every day; now every number comes straight from the CRM.
-// Counts only: no opt-in names (owner).
+// Counts only: no opt-in names (owner). No cash collected or any revenue $
+// numbers either (owner, Dec 16 2026): closes are shown as counts.
 
 const TZ = "America/New_York";
-const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const mins = (s: number) => `${Math.round(s / 60)} min`;
 
 function etDay(at = new Date()) {
@@ -52,16 +52,14 @@ export async function dailyRecap(day = etDay()): Promise<string> {
        WHERE e.type = 'call' AND e.actor_id IS NOT NULL AND ${inDay("e.created_at")}`,
       [day]
     ),
-    query<{ plan: string | null; n: number; amount: number; by: string | null }>(
-      `SELECT close_plan AS plan, count(*)::int AS n, coalesce(sum(close_amount), 0)::int AS amount,
-         string_agg(DISTINCT coalesce(closed_by_name, 'Owner'), ', ') AS by
+    query<{ plan: string | null; n: number }>(
+      `SELECT close_plan AS plan, count(*)::int AS n
        FROM crm_leads WHERE status = 'closed' AND ${inDay("closed_at")}
        GROUP BY close_plan ORDER BY count(*) DESC`,
       [day]
     ),
-    query<{ high: boolean; n: number; cash: string; price: string }>(
-      `SELECT cust_status = 'high_closed' AS high, count(*)::int AS n,
-         coalesce(sum(cust_cash_collected), 0) AS cash, coalesce(sum(cust_close_price), 0) AS price
+    query<{ high: boolean; n: number }>(
+      `SELECT cust_status = 'high_closed' AS high, count(*)::int AS n
        FROM crm_leads WHERE cust_status IN ('mid_closed', 'high_closed') AND ${inDay("cust_closed_at")}
        GROUP BY 1`,
       [day]
@@ -90,10 +88,8 @@ export async function dailyRecap(day = etDay()): Promise<string> {
   const sp = speed[0];
   const c = calls[0];
   const b44Count = base44.reduce((n, r) => n + r.n, 0);
-  const b44Cash = base44.reduce((n, r) => n + r.amount, 0);
-  const mid = ticket.find((t) => !t.high);
-  const high = ticket.find((t) => t.high);
-  const ticketCash = Number(mid?.cash ?? 0) + Number(high?.cash ?? 0);
+  const midN = ticket.find((t) => !t.high)?.n ?? 0;
+  const highN = ticket.find((t) => t.high)?.n ?? 0;
   const bookedN = (k: string) => booked.find((r) => r.kind === k)?.n ?? 0;
   const goal = day >= KPI.dialsFrom ? KPI.dialsPerDay : KPI.oldDialsPerDay;
   const isToday = day === etDay();
@@ -104,12 +100,9 @@ export async function dailyRecap(day = etDay()): Promise<string> {
   const lines = [
     `📊 **Daily recap: ${dateText}**`,
     "",
-    `**💵 Cash collected: ${money(b44Cash + ticketCash)}**`,
-    `• Base44 closes: ${b44Count}${b44Count ? ` (${money(b44Cash)})` : ""}${
-      b44Count ? `: ${base44.map((r) => `${r.n} ${planLabel(r.plan as never)}`).join(", ")}` : ""
-    }`,
-    `• Mid-ticket: ${mid?.n ?? 0} close${(mid?.n ?? 0) === 1 ? "" : "s"}${mid ? `, ${money(Number(mid.cash))} collected of ${money(Number(mid.price))}` : ""}`,
-    `• High-ticket: ${high?.n ?? 0} close${(high?.n ?? 0) === 1 ? "" : "s"}${high ? `, ${money(Number(high.cash))} collected of ${money(Number(high.price))}` : ""}`,
+    `**🤝 Closes: ${b44Count + midN + highN}**`,
+    `• Base44: ${b44Count}${b44Count ? ` (${base44.map((r) => `${r.n} ${planLabel(r.plan as never)}`).join(", ")})` : ""}`,
+    `• Mid-ticket: ${midN} · High-ticket: ${highN}`,
     "",
     `**🌱 Opt-ins: ${organic + ads}** (organic ${organic} · ads ${ads})`,
     sp && sp.total

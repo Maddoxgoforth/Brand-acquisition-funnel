@@ -789,7 +789,8 @@ tracked) plus an optional payment-split note (`cust_payment_split`,
   just opted in…"); "Edit text" picks/edits templates, "Save as my default"
   stores per computer (localStorage `crm.textTemplates`).
 - *Daily recap* (`recap.ts`, GET `/api/crm/recap`, header `x-recap-key` =
-  `DAILY_RECAP_KEY`): counts only (no opt-in names). Zapier's "Daily sales
+  `DAILY_RECAP_KEY`): counts only (no opt-in names, and no cash collected
+  or any revenue $: closes are counts, owner Dec 16 2026). Zapier's "Daily sales
   recap → #daily-metrics" workflow fetches it at 11:45 PM ET and posts it.
   It used to parse Discord posts and said 0 after the opt-in embeds were
   renamed.
