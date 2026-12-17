@@ -18,11 +18,13 @@ export async function POST(request: Request) {
   if (!params) return new Response("Invalid signature", { status: 403 });
 
   const seconds = Number(params.RecordingDuration ?? 0);
+  // Listen-in calls record the lead's leg; ?dialer= is the dialer's call.
+  const callSidParam = new URL(request.url).searchParams.get("dialer") || params.CallSid;
   try {
-    if (params.RecordingStatus === "completed" && params.CallSid && params.RecordingSid && seconds >= 1) {
-      await attachCallRecording(params.CallSid, params.RecordingSid, seconds);
+    if (params.RecordingStatus === "completed" && callSidParam && params.RecordingSid && seconds >= 1) {
+      await attachCallRecording(callSidParam, params.RecordingSid, seconds);
       if (seconds >= AUTO_REVIEW_MIN_SECONDS && process.env.OPENAI_API_KEY) {
-        const callSid = params.CallSid;
+        const callSid = callSidParam;
         after(async () => {
           const id = await callEventIdBySid(callSid);
           if (id) await reviewCall(id).catch((e) => console.error("AI call review failed:", e));

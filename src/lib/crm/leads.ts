@@ -78,6 +78,7 @@ export type LeadRow = {
   live_call_by_name?: string | null;
   live_call_state?: string | null;
   live_call_at?: string | Date | null;
+  live_call_room?: string | null;
   blocked_at?: string | Date | null;
   blocked_by_name?: string | null;
   affiliate_name?: string | null;
@@ -1711,10 +1712,27 @@ export async function markLiveCallAnswered(sid: string) {
 export async function endLiveCall(sid: string) {
   await query(
     `UPDATE crm_leads SET live_call_sid = NULL, live_call_by_id = NULL, live_call_by_name = NULL,
-       live_call_state = NULL, live_call_at = NULL
+       live_call_state = NULL, live_call_at = NULL, live_call_room = NULL
      WHERE live_call_sid = $1`,
     [sid]
   );
+}
+
+// The conference room a dialer call runs in (listen-in on; owner, Dec 16 2026).
+export async function setLiveCallRoom(sid: string, room: string) {
+  await query(`UPDATE crm_leads SET live_call_room = $2 WHERE live_call_sid = $1`, [sid, room]);
+}
+
+// The live call in this room, if it's still going: the dialer's CallSid (to
+// coach) and who's on it.
+export async function liveRoom(room: string): Promise<{ sid: string; byName: string; leadName: string } | null> {
+  const rows = await query<{ sid: string; by_name: string | null; name: string }>(
+    `SELECT live_call_sid AS sid, live_call_by_name AS by_name, name FROM crm_leads
+     WHERE live_call_room = $1 AND live_call_state IN ('dialing', 'live') AND live_call_at > now() - interval '4 hours'
+     LIMIT 1`,
+    [room]
+  );
+  return rows[0] ? { sid: rows[0].sid, byName: rows[0].by_name || "Someone", leadName: rows[0].name || "a lead" } : null;
 }
 
 // Block or unblock a lead's phone number. Applies to every lead with the same
@@ -1762,7 +1780,7 @@ export async function callRecordingSid(leadId: string, eventId: number): Promise
   return rows[0]?.sid ?? null;
 }
 
-export type LiveCallRow = { leadId: string; leadName: string; call: LiveCall };
+export type LiveCallRow = { leadId: string; leadName: string; call: LiveCall; room: string | null };
 
 // Every call happening right now (ringing or connected), longest first, for
 // the Dashboard's "On calls now" box (owner, Dec 16 2026).
@@ -1772,7 +1790,12 @@ export async function liveCalls(): Promise<LiveCallRow[]> {
        AND live_call_at > now() - interval '4 hours'`
   );
   return rows
-    .map((row) => ({ leadId: row.id, leadName: row.name || row.phone || "a lead", call: liveCallOf(row) }))
+    .map((row) => ({
+      leadId: row.id,
+      leadName: row.name || row.phone || "a lead",
+      call: liveCallOf(row),
+      room: row.live_call_room ?? null,
+    }))
     .filter((r): r is LiveCallRow => r.call !== null)
     .sort((a, b) => a.call.since.localeCompare(b.call.since));
 }

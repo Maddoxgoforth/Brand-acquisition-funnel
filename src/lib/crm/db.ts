@@ -198,6 +198,15 @@ const SCHEMA = [
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS live_call_by_name text`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS live_call_state text`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS live_call_at timestamptz`,
+  // The Twilio conference room the live call runs in, when listen-in is on
+  // (owner, Dec 16 2026): others can join it to listen.
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS live_call_room text`,
+  // Owner switches (settings.ts).
+  `CREATE TABLE IF NOT EXISTS crm_settings (
+     key text PRIMARY KEY,
+     value text NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
   // Blocked number (owner, Nov 22 2026): set on every lead with this phone.
   // Their calls to the Twilio number are rejected and the CRM won't dial them.
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS blocked_at timestamptz`,

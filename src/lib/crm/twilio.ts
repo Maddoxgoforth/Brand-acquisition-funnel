@@ -140,6 +140,36 @@ export function escapeXml(value: string) {
     .replace(/"/g, "&quot;");
 }
 
+// POSTs form fields to Twilio's REST API (account path added). Repeated
+// fields (e.g. StatusCallbackEvent) are passed as arrays.
+export async function twilioPost(path: string, fields: Record<string, string | string[]>) {
+  const account = process.env.TWILIO_ACCOUNT_SID ?? "";
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${account}:${process.env.TWILIO_AUTH_TOKEN ?? ""}`).toString("base64")}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`Twilio ${path} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return res.json() as Promise<Record<string, unknown>>;
+}
+
+// Reads one call's status ("in-progress", "completed", ...) from Twilio.
+export async function twilioCallStatus(callSid: string): Promise<string | null> {
+  const account = process.env.TWILIO_ACCOUNT_SID ?? "";
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Calls/${encodeURIComponent(callSid)}.json`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${account}:${process.env.TWILIO_AUTH_TOKEN ?? ""}`).toString("base64")}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) return null;
+  return ((await res.json()) as { status?: string }).status ?? null;
+}
+
 // Streams a Twilio recording (call or voicemail) to the CRM, fetched with the
 // account credentials so it never needs a public link. Answers HTTP Range
 // requests with 206 + Content-Range: Safari only lets you scrub/skip (and

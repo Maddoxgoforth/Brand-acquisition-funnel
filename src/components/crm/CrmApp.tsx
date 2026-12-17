@@ -722,7 +722,14 @@ export default function CrmApp({
         </main>
       ) : view === "dashboard" ? (
         <main className="flex-1 overflow-y-auto bg-background-elevated/40">
-          <Dashboard me={user.id} refreshKey={statsKey} onError={report} onOpenLead={openLead} />
+          <Dashboard
+            me={user.id}
+            refreshKey={statsKey}
+            onError={report}
+            onOpenLead={openLead}
+            onListen={canCall ? dialer.listen : undefined}
+            canJoinCalls={user.role === "owner"}
+          />
         </main>
       ) : view === "leaderboard" ? (
         <main className="flex-1 overflow-y-auto bg-background-elevated/40">

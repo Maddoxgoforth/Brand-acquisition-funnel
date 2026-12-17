@@ -97,8 +97,13 @@ export default function Dashboard({
   refreshKey,
   onError,
   onOpenLead,
+  onListen,
+  canJoinCalls,
 }: {
   me: string;
+  // Listen-in from the "On calls now" box (owner, Dec 16 2026).
+  onListen?: (room: string, mode: "listen" | "whisper" | "join", label: string) => void;
+  canJoinCalls?: boolean;
   onOpenLead: (lead: Lead) => void;
   refreshKey: number;
   onError: (error: unknown) => void;
@@ -126,7 +131,7 @@ export default function Dashboard({
       <RangePicker frame={frame} onChange={setFrame} />
       <p className="-mt-5 text-xs text-muted">Click any number with 📈 to see it on a graph over time.</p>
 
-      <LiveCallsNow me={me} />
+      <LiveCallsNow me={me} onListen={onListen} isOwner={Boolean(canJoinCalls)} />
 
       <Bounties owner={me === "owner"} onError={onError} />
 

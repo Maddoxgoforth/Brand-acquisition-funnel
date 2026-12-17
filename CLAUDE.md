@@ -1095,3 +1095,20 @@ Built for running Meta ads to the free course (owner's request, Oct 2026).
   redirects live in the site owner's Typeform/Cal.com dashboards, not in
   this codebase (see "Conversion flow" above) — there's nothing to "fix"
   here if that hand-off breaks, it's a config check on those platforms.
+
+**Listen-in on calls** (owner, Dec 16 2026; `settings.ts` `listen_in`, switch
+"🎧 Listen-in" in the Dashboard's On calls now box, owner only, **off by
+default**). When on, the voice route creates a Twilio conference room
+`call-<dialer CallSid>`: the lead is added with the Participants API
+(EarlyMedia, dual-channel recording on the lead's leg, StartConferenceOnEnter,
+EndConferenceOnExit) and the closer's browser joins it. Status / recording
+callbacks carry `?dialer=<CallSid>` so live badges, dial moments, recordings
+and AI reviews stay on the same call event. call-status hangs up the closer
+when the lead's leg ends unanswered, and hangs up the lead if they answer
+after the closer left. `crm_leads.live_call_room` marks a joinable call.
+Anyone signed in can 🎧 Listen (muted, `ListenRoom` + `Mode=listen` on the
+browser call); only the owner can 🗣️ Whisper (`coach` = closer's CallSid) or
+📞 Join, enforced in `joinAsListener` (voice route). Listeners never end the
+call and aren't logged as dials. If the room can't be created, the call falls
+back to the direct `<Dial><Number>`. Known difference in room mode: the
+closer's call timer starts at dial, not at pickup.

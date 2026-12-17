@@ -271,6 +271,40 @@ export function useDialer(onCallEnded: (lead: Lead) => void, onAnswered?: (lead:
     [fail, getDevice]
   );
 
+  // Listen-in (owner, Dec 16 2026): join a live call's room from the
+  // Dashboard. "listen" is muted; "whisper" (only the closer hears) and
+  // "join" are owner-only, which the voice route enforces. Leaving never
+  // ends the call, and it isn't logged as a dial.
+  const listen = useCallback(
+    async (room: string, mode: "listen" | "whisper" | "join", label: string) => {
+      if (callRef.current) return;
+      const icon = mode === "listen" ? "🎧 Listening" : mode === "whisper" ? "🗣️ Whispering" : "📞 Joined";
+      setState({ ...IDLE, phase: "connecting", party: { name: `${icon}: ${label}`, phone: "" } });
+      try {
+        const device = await getDevice();
+        const active = await device.connect({ params: { ListenRoom: room, Mode: mode } });
+        callRef.current = active;
+        const finish = () => {
+          if (callRef.current !== active) return;
+          silence(active);
+          callRef.current = null;
+          setState(IDLE);
+        };
+        active.on("accept", () => setState((s) => ({ ...s, phase: "in-call", startedAt: Date.now() })));
+        active.on("disconnect", finish);
+        active.on("cancel", finish);
+        active.on("reject", finish);
+        active.on("error", (error: unknown) => {
+          if (callRef.current !== active) return;
+          fail(describeError(error, "Couldn't join the call."));
+        });
+      } catch (error) {
+        fail(describeError(error, "Couldn't join the call."));
+      }
+    },
+    [fail, getDevice]
+  );
+
   const hangUp = useCallback(() => {
     const active = callRef.current;
     if (active) silence(active);
@@ -290,5 +324,5 @@ export function useDialer(onCallEnded: (lead: Lead) => void, onAnswered?: (lead:
     []
   );
 
-  return { state, call, answer, decline, hangUp, toggleMute, clearError };
+  return { state, call, listen, answer, decline, hangUp, toggleMute, clearError };
 }
