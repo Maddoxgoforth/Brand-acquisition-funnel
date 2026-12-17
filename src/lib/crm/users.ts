@@ -32,6 +32,7 @@ type UserRow = {
   status: UserStatus;
   can_applications: boolean;
   can_dial: boolean;
+  can_customers?: boolean | null;
   created_at: string | Date;
   last_login_at: string | Date | null;
 };
@@ -45,7 +46,7 @@ function toMember(row: UserRow): TeamMember {
     email: row.email,
     name: row.name,
     status: row.status,
-    access: { applications: row.can_applications, dial: row.can_dial },
+    access: { applications: row.can_applications, dial: row.can_dial, customers: row.can_customers ?? true },
     createdAt: new Date(row.created_at).toISOString(),
     lastLoginAt: row.last_login_at
       ? new Date(row.last_login_at).toISOString()
@@ -157,9 +158,9 @@ export async function setMemberAccess(
   access: Access
 ): Promise<TeamMember | null> {
   const rows = await query<UserRow>(
-    `UPDATE crm_users SET can_applications = $2, can_dial = $3
+    `UPDATE crm_users SET can_applications = $2, can_dial = $3, can_customers = $4
      WHERE id = $1 RETURNING *`,
-    [id, access.applications, access.dial]
+    [id, access.applications, access.dial, access.customers]
   );
   return rows[0] ? toMember(rows[0]) : null;
 }

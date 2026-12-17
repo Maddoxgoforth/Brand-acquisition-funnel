@@ -560,7 +560,7 @@ export default function CrmApp({
           <button type="button" className={tab(view === "leaderboard")} onClick={() => go("leaderboard")}>
             🏆 Leaderboard
           </button>
-          {user.access.applications || user.access.dial ? (
+          {user.access.customers ? (
             <button type="button" className={tab(view === "customers")} onClick={() => go("customers")}>
               ⭐ Customers
             </button>

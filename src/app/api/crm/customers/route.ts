@@ -5,11 +5,11 @@ import { NotACustomerError, type CustomerSale, listCustomers, setCustomerNotes, 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Customers board (owner, Nov 24 2026). Anyone who can work leads (opt-ins
-// or dial lists) sees it.
+// Customers board (owner, Nov 24 2026). Only people with Customers access
+// (Team tab checkbox, owner Dec 16 2026) see it.
 export async function GET(request: Request) {
   return crmRoute(request, async (session) => {
-    if (!session.access.applications && !session.access.dial) return noAccess();
+    if (!session.access.customers) return noAccess();
     return Response.json({ leads: await listCustomers() }, { headers: { "Cache-Control": "no-store" } });
   });
 }
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 // { id, notes: { field: text } }: save check-in notes.
 export async function POST(request: Request) {
   return crmRoute(request, async (session) => {
-    if (!session.access.applications && !session.access.dial) return noAccess();
+    if (!session.access.customers) return noAccess();
     const b = (await readJson(request)) as Record<string, unknown> | null;
     if (b && typeof b.id === "string" && UUID.test(b.id) && b.notes && typeof b.notes === "object") {
       const lead = await setCustomerNotes(b.id, b.notes as Record<string, unknown>);

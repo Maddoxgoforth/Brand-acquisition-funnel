@@ -15,6 +15,7 @@ export const RETRY_AFTER_DAYS = 14;
 
 export async function listCustomers(): Promise<Lead[]> {
   await moveDueCheckins().catch((e) => console.error("Customer check-ins failed", e));
+  await sendCallReminders().catch((e) => console.error("Call reminders failed", e));
   const rows = await query<LeadRow>(
     `SELECT * FROM crm_leads WHERE cust_status IS NOT NULL ORDER BY coalesce(cust_moved_at, closed_at, updated_at) DESC`
   );
@@ -62,10 +63,17 @@ export async function setCustomerStatus(
                                     WHEN $2 IN ('mid_closed', 'high_closed') THEN cust_cash_collected ELSE NULL END,
          cust_payment_split = CASE WHEN $8::numeric IS NOT NULL THEN $10::text
                                    WHEN $2 IN ('mid_closed', 'high_closed') THEN cust_payment_split ELSE NULL END,
+         cust_closed_by_id = CASE WHEN $2 IN ('mid_closed', 'high_closed')
+                                  THEN CASE WHEN $7 OR cust_closed_by_id IS NULL THEN $11 ELSE cust_closed_by_id END ELSE NULL END,
+         cust_closed_by_name = CASE WHEN $2 IN ('mid_closed', 'high_closed')
+                                    THEN CASE WHEN $7 OR cust_closed_by_id IS NULL THEN $12 ELSE cust_closed_by_name END ELSE NULL END,
+         cust_closed_at = CASE WHEN $2 IN ('mid_closed', 'high_closed')
+                               THEN CASE WHEN $7 OR cust_closed_at IS NULL THEN now() ELSE cust_closed_at END ELSE NULL END,
+         cust_call_reminded_at = CASE WHEN $4::timestamptz IS NOT NULL THEN NULL ELSE cust_call_reminded_at END,
          updated_at = now()
      WHERE id = $1 RETURNING *`,
     [id, to, days, call?.at ?? null, call?.timeZone ?? null, clear, moving,
-     sale?.price ?? null, sale?.cash ?? null, sale?.split || null]
+     sale?.price ?? null, sale?.cash ?? null, sale?.split || null, actor.id, actor.name]
   );
   await query(
     `INSERT INTO crm_events (lead_id, type, data, actor_id, actor_name)
@@ -180,3 +188,112 @@ async function announceCheckins(moved: { name: string; from_status: string; clai
 }
 
 export const CUSTOMER_COLUMNS = CUSTOMER_STATUSES;
+
+// ---- Strategy call reminders (owner, Dec 16 2026) -------------------------
+// About 15 minutes before a Mid/High-ticket strategy call (cust_call_at), the
+// team channel gets a ping naming the closer, and the customer gets a text
+// from the CRM's Twilio number. Runs from the CRM's regular refreshes (board,
+// Customers, Dashboard), at most once a minute; SKIP LOCKED + reminded_at
+// make sure each call is reminded once. Calls more than 5 minutes past are
+// skipped (e.g. nobody had the CRM open).
+export const REMIND_BEFORE_MINUTES = 15;
+let lastReminderSweep = 0;
+
+export async function sendCallReminders(force = false) {
+  if (!force && Date.now() - lastReminderSweep < 60_000) return;
+  lastReminderSweep = Date.now();
+  const due = await query<{
+    id: string; name: string; phone_e164: string | null; cust_status: string;
+    cust_call_at: string | Date; cust_call_tz: string | null; claimed_by_name: string | null;
+  }>(
+    `WITH due AS (
+       SELECT id FROM crm_leads
+       WHERE cust_status IN ('mid_call', 'high_call') AND cust_call_reminded_at IS NULL
+         AND cust_call_at <= now() + make_interval(mins => $1::int)
+         AND cust_call_at > now() - interval '5 minutes'
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE crm_leads l SET cust_call_reminded_at = now()
+     FROM due WHERE l.id = due.id
+     RETURNING l.id, l.name, l.phone_e164, l.cust_status, l.cust_call_at, l.cust_call_tz, l.claimed_by_name`,
+    [REMIND_BEFORE_MINUTES]
+  );
+  for (const c of due) {
+    const when = new Intl.DateTimeFormat("en-US", {
+      timeZone: c.cust_call_tz || "America/New_York",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(new Date(c.cust_call_at));
+    const kind = c.cust_status === "high_call" ? "High-ticket" : "Mid-ticket";
+    const closer = c.claimed_by_name || "Unassigned";
+    await postToCustomerChannels(
+      `⏰ Strategy call in ${REMIND_BEFORE_MINUTES} min`,
+      [`${c.name || "A customer"} · ${kind} · ${when} · Closer: ${closer}`]
+    );
+    if (c.phone_e164) {
+      const first = (c.name || "").trim().split(/\s+/)[0];
+      await sendSms(
+        c.phone_e164,
+        `Hey${first ? ` ${first}` : ""}! Quick reminder: your strategy call${c.claimed_by_name ? ` with ${c.claimed_by_name.split(" ")[0]}` : ""} is at ${when}, about ${REMIND_BEFORE_MINUTES} minutes from now. Talk soon!`
+      );
+    }
+    await query(
+      `INSERT INTO crm_events (lead_id, type, data, actor_id, actor_name)
+       VALUES ($1, 'note', $2::jsonb, 'system', 'CRM')`,
+      [c.id, JSON.stringify({ text: `⏰ Sent the ${REMIND_BEFORE_MINUTES}-minute strategy call reminder${c.phone_e164 ? " (text + team ping)" : " (team ping; no phone number to text)"}` })]
+    ).catch(() => {});
+  }
+}
+
+// Texts one number from TWILIO_PHONE_NUMBER. Best effort: a failure is logged,
+// never thrown.
+async function sendSms(to: string, body: string) {
+  const account = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  if (!account || !token || !from) return;
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Messages.json`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${account}:${token}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ To: to, From: from, Body: body }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) console.error("Reminder text failed", res.status, (await res.text()).slice(0, 300));
+  } catch (e) {
+    console.error("Reminder text failed", e);
+  }
+}
+
+// One Slack + one Discord message in the customers channel (falls back to
+// the opt-in channel, like the check-in pings).
+async function postToCustomerChannels(title: string, lines: string[]) {
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.brandacquisition.co").replace(/\/$/, "");
+  const slack = process.env.CUSTOMER_SLACK_WEBHOOK_URL || process.env.SLACK_FREE_COURSE_WEBHOOK_URL;
+  const discord = process.env.CUSTOMER_DISCORD_WEBHOOK_URL || process.env.DISCORD_FREE_COURSE_WEBHOOK_URL;
+  await Promise.all([
+    slack
+      ? fetch(slack, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: `*${slackText(title)}*\n${lines.map((l) => `• ${slackText(l)}`).join("\n")}\n<${site}/crm|Open the CRM>`,
+          }),
+        }).catch((e) => console.error("Slack reminder failed", e))
+      : null,
+    discord
+      ? fetch(discord, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            embeds: [{ title, description: lines.map((l) => `• ${l}`).join("\n").slice(0, 4000), color: 0x7c3aed, timestamp: new Date().toISOString() }],
+            allowed_mentions: { parse: [] },
+          }),
+        }).catch((e) => console.error("Discord reminder failed", e))
+      : null,
+  ]);
+}

@@ -110,7 +110,7 @@ export default function Analytics({
               chart={{ metric: "revenue" }}
               label="Total cash collected"
               value={money(current.revenue.total)}
-              detail={`${money(current.revenue.closesTotal)} from ${current.revenue.closes.total} closes + ${money(current.revenue.partnerProfit)} kept from partners' sales`}
+              detail={`${money(current.revenue.closesTotal)} from ${current.revenue.closes.total} Base44 closes + ${money(current.revenue.ticket.cash)} mid/high-ticket + ${money(current.revenue.partnerProfit)} kept from partners' sales`}
             />
             <StatCard
               label="Closer pay"
@@ -141,6 +141,24 @@ export default function Analytics({
               their rate on the Team tab or, if they left, add what they earned as an adjustment in Team stats.
             </p>
           ) : null}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              highlight
+              label="Mid/high-ticket cash collected"
+              value={money(current.revenue.ticket.cash)}
+              detail={`${current.revenue.ticket.midCount + current.revenue.ticket.highCount} closes · ${money(current.revenue.ticket.price)} total sold (the rest is still owed on payment plans)`}
+            />
+            <StatCard
+              label="Mid-ticket cash collected"
+              value={money(current.revenue.ticket.mid)}
+              detail={`${current.revenue.ticket.midCount} mid-ticket close${current.revenue.ticket.midCount === 1 ? "" : "s"}`}
+            />
+            <StatCard
+              label="High-ticket cash collected"
+              value={money(current.revenue.ticket.high)}
+              detail={`${current.revenue.ticket.highCount} high-ticket close${current.revenue.ticket.highCount === 1 ? "" : "s"}`}
+            />
+          </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               chart={{ metric: "closes" }}

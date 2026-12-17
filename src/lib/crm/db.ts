@@ -117,6 +117,9 @@ const SCHEMA = [
   // Which parts of the CRM this person can see (set by the owner).
   `ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS can_applications boolean NOT NULL DEFAULT true`,
   `ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS can_dial boolean NOT NULL DEFAULT true`,
+  // The ⭐ Customers tab (owner, Dec 16 2026). On by default, so everyone who
+  // had it keeps it.
+  `ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS can_customers boolean NOT NULL DEFAULT true`,
   // Commission rates per team member, kept as a history so a new rate only
   // changes closes from then on. effective_from NULL = applies to every
   // close before the next rate (used for the first rate and "apply to past
@@ -271,6 +274,29 @@ const SCHEMA = [
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_close_price numeric(10,2)`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_cash_collected numeric(10,2)`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_payment_split text`,
+  // Who moved the customer into Mid/High-ticket closed, and when (their
+  // commission is a % of cash collected; owner, Dec 16 2026).
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_id text`,
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_name text`,
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_at timestamptz`,
+  // When the 15-minute strategy call reminder went out (for cust_call_at).
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_call_reminded_at timestamptz`,
+  // Mid/high-ticket commission per team member: % of cash collected
+  // (owner, Dec 16 2026). Edited on the Team tab.
+  `CREATE TABLE IF NOT EXISTS crm_ticket_commission (
+     user_id text PRIMARY KEY,
+     mid_pct numeric(5,2) NOT NULL DEFAULT 0,
+     high_pct numeric(5,2) NOT NULL DEFAULT 0,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  // Mahamed's mid/high-ticket commission is 20% (owner, Dec 16 2026).
+  `WITH once AS (
+     INSERT INTO crm_migrations (id) VALUES ('2026-12-16-mahamed-ticket-commission')
+     ON CONFLICT (id) DO NOTHING RETURNING id
+   )
+   INSERT INTO crm_ticket_commission (user_id, mid_pct, high_pct)
+   SELECT '3ce838b2-910d-45b0-a9a1-bbb51ab397c0', 20, 20 FROM once
+   ON CONFLICT (user_id) DO NOTHING`,
   `CREATE INDEX IF NOT EXISTS crm_leads_cust_idx ON crm_leads (cust_status, cust_next_at) WHERE cust_status IS NOT NULL`,
   // Every customer closed before the board existed joins it once: closed
   // within the last 7 days -> Closed · Base44 (check-in 7 days after the

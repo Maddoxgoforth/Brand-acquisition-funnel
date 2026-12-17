@@ -39,7 +39,7 @@ export function callerFromIdentity(
       ? user.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
       : user;
   return {
-    access: { applications: parts.includes("a"), dial: parts.includes("d") },
+    access: { applications: parts.includes("a"), dial: parts.includes("d"), customers: false },
     actorId,
   };
 }

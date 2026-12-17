@@ -8,7 +8,7 @@ import { sendTikTokEvent } from "@/lib/tiktok";
 import { leadAnswered } from "./answered";
 import { PAST_LEAD_ORDER } from "./pastLeadOrder";
 import { query } from "./db";
-import { moveDueCheckins } from "./customers";
+import { moveDueCheckins, sendCallReminders } from "./customers";
 import { giveDueStrikes, optInsWaiting } from "./kpis";
 import { partnerMoney } from "./partnerAnalytics";
 import { closerCosts } from "./pay";
@@ -299,6 +299,7 @@ export async function listLeads(source: SourceId): Promise<Lead[]> {
   await releaseStaleNoAnswerClaims().catch((e) => console.error("no-answer release failed", e));
   await giveDueStrikes().catch((e) => console.error("KPI strikes failed", e));
   await moveDueCheckins().catch((e) => console.error("Customer check-ins failed", e));
+  await sendCallReminders().catch((e) => console.error("Call reminders failed", e));
   // New applications show newest first (call them while they're warm). The
   // past leads show 18+ / has-a-job applicants first (pastLeadOrder.ts), then
   // the rest in the order they were added.
@@ -1474,8 +1475,31 @@ export async function getStats(
     };
   }
 
-  const [costs, partners] = await Promise.all([closerCosts(sinceIso, untilIso), partnerMoney(sinceIso, untilIso)]);
+  const [costs, partners, ticketRows] = await Promise.all([
+    closerCosts(sinceIso, untilIso),
+    partnerMoney(sinceIso, untilIso),
+    query<{ high: boolean; n: number; cash: string | number; price: string | number }>(
+      `SELECT cust_status = 'high_closed' AS high, count(*)::int AS n,
+         coalesce(sum(cust_cash_collected), 0) AS cash, coalesce(sum(cust_close_price), 0) AS price
+       FROM crm_leads
+       WHERE cust_status IN ('mid_closed', 'high_closed') AND cust_closed_at IS NOT NULL
+         AND ($1::timestamptz IS NULL OR cust_closed_at >= $1::timestamptz)
+         AND ($2::timestamptz IS NULL OR cust_closed_at < $2::timestamptz)
+       GROUP BY 1`,
+      [sinceIso, untilIso]
+    ),
+  ]);
   const partnerProfit = partners.reduce((n, p) => n + p.profit, 0);
+  const tMid = ticketRows.find((r) => !r.high);
+  const tHigh = ticketRows.find((r) => r.high);
+  const ticket = {
+    mid: Number(tMid?.cash ?? 0),
+    high: Number(tHigh?.cash ?? 0),
+    midCount: tMid?.n ?? 0,
+    highCount: tHigh?.n ?? 0,
+    cash: Number(tMid?.cash ?? 0) + Number(tHigh?.cash ?? 0),
+    price: Number(tMid?.price ?? 0) + Number(tHigh?.price ?? 0),
+  };
   const paySource = new Map<SourceId, number>();
   if (costs.byLead.size > 0) {
     const leadSources = await query<{ id: string; source: SourceId }>(
@@ -1487,12 +1511,13 @@ export async function getStats(
   const revenue: Revenue = {
     closerPay: costs.total,
     adjustments: costs.adjustments,
-    profit: (totalClose?.amount ?? 0) + partnerProfit - costs.total,
+    profit: (totalClose?.amount ?? 0) + ticket.cash + partnerProfit - costs.total,
+    ticket,
     noRate: costs.noRate,
     closesTotal: totalClose?.amount ?? 0,
     partnerProfit,
     partners,
-    total: (totalClose?.amount ?? 0) + partnerProfit,
+    total: (totalClose?.amount ?? 0) + ticket.cash + partnerProfit,
     closes,
     monthlyAmount: totalClose?.monthly_amount ?? 0,
     yearlyAmount: totalClose?.yearly_amount ?? 0,

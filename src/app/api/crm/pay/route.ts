@@ -8,6 +8,8 @@ import {
   payReport,
   setRate,
   setRuleEnded,
+  setTicketRate,
+  ticketRates,
 } from "@/lib/crm/pay";
 import { readRange } from "./range";
 
@@ -23,7 +25,8 @@ export async function GET(request: Request) {
     async () => {
       const range = readRange(request.url);
       if (!range) return bad("Invalid dates");
-      return Response.json(await payReport(range.from, range.to));
+      const [report, tickets] = await Promise.all([payReport(range.from, range.to), ticketRates()]);
+      return Response.json({ ...report, ticketRates: tickets });
     },
     { ownerOnly: true }
   );
@@ -31,6 +34,7 @@ export async function GET(request: Request) {
 
 // Owner only. Actions:
 // { action: "rate", userId, monthly, yearly, builderYearly, applyToPast }
+// { action: "ticket-rate", userId, midPct, highPct }: mid/high-ticket % of cash collected
 // { action: "rule", name, plan, everyN, amount } | { action: "rule-end" | "rule-reopen" | "rule-delete", id }
 // { action: "entry", userId, kind: "adjustment" | "payout", amount, note, at } | { action: "entry-delete", id }
 export async function POST(request: Request) {
@@ -57,6 +61,13 @@ export async function POST(request: Request) {
             );
           }
           break;
+        case "ticket-rate": {
+          if (!userId) return bad("Invalid request");
+          const pct = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
+          if (!pct(b.midPct) || !pct(b.highPct)) return bad("Enter percentages from 0 to 100.");
+          await setTicketRate(userId, { midPct: b.midPct as number, highPct: b.highPct as number });
+          break;
+        }
         case "rule": {
           const name = typeof b.name === "string" ? b.name.trim().slice(0, 120) : "";
           if (!name) return bad("Give the bonus a name.");

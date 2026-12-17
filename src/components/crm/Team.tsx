@@ -9,7 +9,7 @@ type Member = {
   email: string;
   name: string;
   status: "pending" | "active" | "disabled";
-  access: { applications: boolean; dial: boolean };
+  access: { applications: boolean; dial: boolean; customers: boolean };
   createdAt: string;
   lastLoginAt: string | null;
 };
@@ -111,6 +111,65 @@ function CommissionRate({
   );
 }
 
+type TicketRate = { midPct: number; highPct: number };
+
+// Mid/high-ticket commission for one person: % of the cash collected on
+// customers they move into Mid/High-ticket closed (owner, Dec 16 2026).
+function TicketCommission({
+  member,
+  rate,
+  onSaved,
+  onError,
+}: {
+  member: Member;
+  rate: TicketRate | undefined;
+  onSaved: () => void;
+  onError: (error: unknown) => void;
+}) {
+  const [mid, setMid] = useState(String(rate?.midPct ?? 0));
+  const [high, setHigh] = useState(String(rate?.highPct ?? 0));
+  const [saved, setSaved] = useState(false);
+  const changed = Number(mid) !== (rate?.midPct ?? 0) || Number(high) !== (rate?.highPct ?? 0);
+
+  async function save() {
+    try {
+      await crmFetch("/api/crm/pay", {
+        method: "POST",
+        body: { action: "ticket-rate", userId: member.id, midPct: Number(mid), highPct: Number(high) },
+      });
+      setSaved(true);
+      onSaved();
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  const box = "w-16 rounded-lg border border-border bg-background px-2 py-1 text-sm tabular-nums";
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <span className="font-semibold">Mid/high-ticket commission:</span>
+      <label className="flex items-center gap-1">
+        Mid-ticket
+        <input className={box} type="number" min={0} max={100} value={mid} onChange={(e) => { setMid(e.target.value); setSaved(false); }} />%
+      </label>
+      <label className="flex items-center gap-1">
+        High-ticket
+        <input className={box} type="number" min={0} max={100} value={high} onChange={(e) => { setHigh(e.target.value); setSaved(false); }} />%
+      </label>
+      {changed ? (
+        <button type="button" onClick={save} className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-white hover:bg-accent-dim">
+          Save
+        </button>
+      ) : saved ? (
+        <span className="text-xs font-bold text-emerald-700">Saved</span>
+      ) : null}
+      <span className="w-full text-xs text-muted">
+        % of the cash collected on mid/high-ticket customers they close. Only you see this.
+      </span>
+    </div>
+  );
+}
+
 const button =
   "rounded-full border border-border px-3 py-1.5 text-sm font-bold hover:border-accent disabled:opacity-40";
 
@@ -126,12 +185,17 @@ export default function Team({
   const [team, setTeam] = useState<Member[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [rates, setRates] = useState<Record<string, Rate> | null>(null);
+  const [tickets, setTickets] = useState<Record<string, TicketRate>>({});
   const [ratesKey, setRatesKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    crmFetch<{ members: { userId: string; rate: Rate }[] }>("/api/crm/pay")
-      .then((d) => !cancelled && setRates(Object.fromEntries(d.members.map((m) => [m.userId, m.rate]))))
+    crmFetch<{ members: { userId: string; rate: Rate }[]; ticketRates?: Record<string, TicketRate> }>("/api/crm/pay")
+      .then((d) => {
+        if (cancelled) return;
+        setRates(Object.fromEntries(d.members.map((m) => [m.userId, m.rate])));
+        setTickets(d.ticketRates ?? {});
+      })
       .catch((e) => !cancelled && onError(e));
     return () => {
       cancelled = true;
@@ -252,12 +316,31 @@ export default function Team({
                     />
                     Leads to dial
                   </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={member.access.customers}
+                      onChange={(e) =>
+                        setAccess(member, { ...member.access, customers: e.target.checked })
+                      }
+                    />
+                    ⭐ Customers tab
+                  </label>
                 </div>
                 {member.status !== "pending" && rates ? (
                   <CommissionRate
                     key={`${member.id}-${rates[member.id]?.monthly ?? 0}-${rates[member.id]?.yearly ?? 0}-${rates[member.id]?.builderYearly ?? 100}`}
                     member={member}
                     rate={rates[member.id]}
+                    onSaved={() => setRatesKey((k) => k + 1)}
+                    onError={onError}
+                  />
+                ) : null}
+                {member.status !== "pending" && rates ? (
+                  <TicketCommission
+                    key={`t-${member.id}-${tickets[member.id]?.midPct ?? 0}-${tickets[member.id]?.highPct ?? 0}`}
+                    member={member}
+                    rate={tickets[member.id]}
                     onSaved={() => setRatesKey((k) => k + 1)}
                     onError={onError}
                   />

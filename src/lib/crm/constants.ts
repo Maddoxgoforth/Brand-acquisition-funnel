@@ -34,9 +34,10 @@ export const SOURCE_IDS = SOURCES.map((s) => s.id) as readonly SourceId[];
 // What a team member is allowed to see. `applications` = the live free-course
 // opt-ins; `dial` = the hand-filled lists of past leads. The owner sets these
 // per person on the Team tab; the owner always has both.
-export type Access = { applications: boolean; dial: boolean };
+// `customers` = the ⭐ Customers tab (owner, Dec 16 2026; on by default).
+export type Access = { applications: boolean; dial: boolean; customers: boolean };
 
-export const FULL_ACCESS: Access = { applications: true, dial: true };
+export const FULL_ACCESS: Access = { applications: true, dial: true, customers: true };
 
 export function canAccess(access: Access, source: SourceId) {
   const group = SOURCES.find((s) => s.id === source)!.group;
@@ -273,7 +274,7 @@ export type Actor = { id: string; name: string };
 
 export type LeadEvent = {
   id: number;
-  type: "status" | "call" | "created" | "appointment" | "reoptin" | "claim" | "close" | "inbound" | "block" | "customer";
+  type: "status" | "call" | "created" | "appointment" | "reoptin" | "claim" | "close" | "inbound" | "block" | "customer" | "note";
   // For calls: callSid and, once added, notes.
   data: Record<string, string>;
   actorName: string | null;
@@ -320,6 +321,10 @@ export type Revenue = {
   // Only what the owner keeps from Mad Media partners' sales, after the
   // partner's commission (owner, Nov 29 2026). Part of both `total` and `profit`.
   closesTotal: number; // cash from closes only
+  // Mid/high-ticket cash collected on the Customers board (by when the
+  // customer was moved to Mid/High-ticket closed; owner, Dec 16 2026). Part
+  // of `total` and `profit`; the closer's % of it is in `closerPay`.
+  ticket: { cash: number; price: number; mid: number; high: number; midCount: number; highCount: number };
   partnerProfit: number;
   partners: { id: string; name: string; sales: number; reversals: number; revenue: number; pay: number; profit: number }[];
   closerPay: number;

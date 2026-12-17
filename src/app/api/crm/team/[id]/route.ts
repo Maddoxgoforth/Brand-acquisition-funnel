@@ -19,13 +19,14 @@ export async function PATCH(request: Request, { params }: Context) {
       if (!UUID.test(id)) return notFound();
       const body = (await readJson(request)) as {
         status?: unknown;
-        access?: { applications?: unknown; dial?: unknown };
+        access?: { applications?: unknown; dial?: unknown; customers?: unknown };
       } | null;
 
       if (body?.access) {
         const member = await setMemberAccess(id, {
           applications: body.access.applications === true,
           dial: body.access.dial === true,
+          customers: body.access.customers === true,
         });
         return member ? Response.json({ member }) : notFound();
       }

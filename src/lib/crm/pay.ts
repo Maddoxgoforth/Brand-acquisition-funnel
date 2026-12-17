@@ -279,8 +279,51 @@ export async function deletePayEntry(id: string) {
 
 // ---- The ledger ------------------------------------------------------------
 
+// Mid/high-ticket closes on the Customers board (owner, Dec 16 2026): the
+// closer earns their % (crm_ticket_commission) of the cash collected.
+type TicketClose = { id: string; name: string; high: boolean; cash: number; at: Date; userId: string; userName: string };
+
+async function loadTicketCloses(): Promise<TicketClose[]> {
+  const rows = await query<{
+    id: string; name: string; cust_status: string; cust_cash_collected: string | number | null;
+    cust_closed_at: string | Date; cust_closed_by_id: string; cust_closed_by_name: string | null;
+  }>(
+    `SELECT id, name, cust_status, cust_cash_collected, cust_closed_at, cust_closed_by_id, cust_closed_by_name
+     FROM crm_leads
+     WHERE cust_status IN ('mid_closed', 'high_closed') AND cust_closed_at IS NOT NULL
+       AND cust_closed_by_id IS NOT NULL AND cust_closed_by_id <> ALL($1::text[])`,
+    [NOT_TEAM]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name || "No name",
+    high: r.cust_status === "high_closed",
+    cash: Number(r.cust_cash_collected ?? 0),
+    at: new Date(r.cust_closed_at),
+    userId: r.cust_closed_by_id,
+    userName: r.cust_closed_by_name || "Unknown",
+  }));
+}
+
+export type TicketRate = { midPct: number; highPct: number };
+
+export async function ticketRates(): Promise<Record<string, TicketRate>> {
+  const rows = await query<{ user_id: string; mid_pct: string | number; high_pct: string | number }>(
+    `SELECT user_id, mid_pct, high_pct FROM crm_ticket_commission`
+  );
+  return Object.fromEntries(rows.map((r) => [r.user_id, { midPct: Number(r.mid_pct), highPct: Number(r.high_pct) }]));
+}
+
+export async function setTicketRate(userId: string, rate: TicketRate) {
+  await query(
+    `INSERT INTO crm_ticket_commission (user_id, mid_pct, high_pct, updated_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (user_id) DO UPDATE SET mid_pct = $2, high_pct = $3, updated_at = now()`,
+    [userId, rate.midPct, rate.highPct]
+  );
+}
+
 async function buildLedger() {
-  const [closes, rates, bounties, rules, entries] = await Promise.all([
+  const [closes, rates, bounties, rules, entries, ticketCloses, tRates] = await Promise.all([
     loadCloses(),
     query<RateRow>(`SELECT * FROM crm_commission_rates`),
     query<BountyRow>(`SELECT * FROM crm_bounties`),
@@ -288,6 +331,8 @@ async function buildLedger() {
     query<{ id: string; user_id: string; kind: string; amount: number; note: string; at: string | Date }>(
       `SELECT * FROM crm_pay_entries`
     ),
+    loadTicketCloses(),
+    ticketRates(),
   ]);
   const { byClose } = assignBounties(closes, bounties);
   const lines: PayLine[] = [];
@@ -339,6 +384,19 @@ async function buildLedger() {
         });
       }
     }
+  }
+
+  for (const t of ticketCloses) {
+    const pct = (t.high ? tRates[t.userId]?.highPct : tRates[t.userId]?.midPct) ?? 0;
+    lines.push({
+      kind: "close",
+      userId: t.userId,
+      amount: Math.round(t.cash * pct) / 100,
+      at: t.at.toISOString(),
+      label: `${t.name}: ${t.high ? "High" : "Mid"}-ticket close (${pct}% of $${t.cash.toLocaleString("en-US")} cash collected)`,
+      leadId: t.id,
+      entryId: null,
+    });
   }
 
   for (const e of entries) {

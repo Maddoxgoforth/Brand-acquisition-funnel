@@ -62,8 +62,14 @@ function describe(event: LeadEvent) {
         event.data.from === "not_interested" ? "14 days after Not interested" : "7 days after the sale"
       })`;
     }
-    return `Customers board: ${customerStatusLabel(event.data.from)} → ${customerStatusLabel(event.data.to)}`;
+    const extra = event.data.callAt
+      ? ` · call ${formatAppointment(event.data.callAt, event.data.callTz || null)}`
+      : event.data.cash
+      ? ` · $${Number(event.data.cash).toLocaleString("en-US")} collected of $${Number(event.data.price).toLocaleString("en-US")}`
+      : "";
+    return `Customers board: ${customerStatusLabel(event.data.from)} → ${customerStatusLabel(event.data.to)}${extra}`;
   }
+  if (event.type === "note") return event.data.text ?? "Note";
   if (event.type === "block") {
     return event.data.action === "unblocked" ? "Unblocked their number" : "🚫 Blocked their number";
   }
