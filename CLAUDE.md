@@ -784,7 +784,7 @@ tracked) plus an optional payment-split note (`cust_payment_split`,
   8 s countdown calls the next To dial lead (not blocked, has phone, not
   someone else's, not already called/skipped this session). One call at a
   time, so it never trips the spam-dial rule.
-- *💬 Text* (`TextLead.tsx`): `sms:` link that opens the closer's Messages
+- *💬 Text* (`TextLead.tsx`): a box beside the button always shows the message to send (click to edit; presets under it swap it in); `sms:` link opens the closer's Messages
   with the lead's number and a casual ready message ("yo {name}, saw you
   just opted in…"); "Edit text" picks/edits templates, "Save as my default"
   stores per computer (localStorage `crm.textTemplates`).

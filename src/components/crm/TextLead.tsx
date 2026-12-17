@@ -7,11 +7,11 @@ import { formatAppointment, type Lead } from "@/lib/crm/constants";
 // "💬 Text" in the lead panel (owner, Dec 16 2026). The CRM can't send texts
 // itself, so this opens the closer's own Messages app (iMessage on a Mac,
 // Messages on a phone) with the lead's number and the message already typed
-// in; they just press send (and can still change it there). "Edit text"
-// picks another message or changes the wording first, and "Save as my
-// default" keeps their own version of a message on this computer. Uses an
-// sms: link, so nothing goes through the CRM and the text comes from the
-// closer's own number.
+// in; they just press send. The box next to the button always shows the
+// message that will be sent: click in it to edit, or click a preset under it
+// to swap the message in. "Save as my default" keeps their own wording of the
+// chosen message on this computer. Uses an sms: link, so nothing goes through
+// the CRM and the text comes from the closer's own number.
 
 const SAVED_KEY = "crm.textTemplates";
 const NAME = "{name}";
@@ -83,86 +83,55 @@ const smsHref = (lead: Lead, text: string) => `sms:${lead.phoneE164}&body=${enco
 
 export default function TextLead({ lead }: { lead: Lead }) {
   const options = DEFAULTS.filter((d) => !d.when || d.when(lead));
-  const [editing, setEditing] = useState(false);
+  const templateFor = (id: string) =>
+    (typeof window !== "undefined" ? saved()[id] : undefined) ?? DEFAULTS.find((d) => d.id === id)!.text;
   const [pick, setPick] = useState(options[0].id);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => fill(templateFor(options[0].id), lead));
   const [savedNote, setSavedNote] = useState(false);
   if (!lead.phoneE164 || lead.blockedAt || lead.status === "do_not_call") return null;
 
-  const templateFor = (id: string) => saved()[id] ?? DEFAULTS.find((d) => d.id === id)!.text;
   const choose = (id: string) => {
     setPick(id);
     setText(fill(templateFor(id), lead));
     setSavedNote(false);
   };
 
-  if (!editing) {
-    return (
-      <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* One click: Messages opens with the first message typed in. */}
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-2">
         <a
-          href={smsHref(lead, fill(templateFor(options[0].id), lead))}
-          className="rounded-full border border-border px-4 py-2 text-sm font-bold hover:border-accent"
+          href={smsHref(lead, text)}
+          className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-dim"
+          title="Opens Messages with this text typed in. Check it and press send."
         >
           💬 Text
         </a>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(true);
-            choose(options[0].id);
+        <textarea
+          aria-label="Text message to send"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setSavedNote(false);
           }}
-          className="text-xs font-bold text-accent hover:underline"
-        >
-          ✏️ Edit text
-        </button>
+          rows={3}
+          className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-accent"
+        />
       </div>
-      {/* One-click presets: each opens Messages with that text typed in. */}
-      <div className="flex flex-wrap gap-1.5">
-        {options.slice(1).map((o) => (
-          <a
-            key={o.id}
-            href={smsHref(lead, fill(templateFor(o.id), lead))}
-            title={fill(templateFor(o.id), lead)}
-            className="rounded-full border border-border bg-background px-3 py-1 text-xs font-bold text-muted hover:border-accent hover:text-foreground"
-          >
-            💬 {o.label}
-          </a>
-        ))}
-      </div>
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-2 rounded-xl border border-border p-3 text-sm">
-      <div className="flex flex-wrap gap-1">
+      {/* Presets: clicking one puts its message in the box above. */}
+      <div className="flex flex-wrap items-center gap-1.5">
         {options.map((o) => (
           <button
             key={o.id}
             type="button"
             onClick={() => choose(o.id)}
+            title={fill(templateFor(o.id), lead)}
             className={`rounded-full border px-3 py-1 text-xs font-bold ${
-              pick === o.id ? "border-accent bg-accent text-white" : "border-border hover:border-accent"
+              pick === o.id ? "border-accent bg-accent/10 text-accent" : "border-border text-muted hover:border-accent hover:text-foreground"
             }`}
           >
             {o.label}
           </button>
         ))}
-      </div>
-      <textarea
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSavedNote(false);
-        }}
-        rows={3}
-        className="w-full rounded-lg border border-border px-3 py-2 outline-none focus:border-accent"
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <a href={smsHref(lead, text)} className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-dim">
-          Open in Messages
-        </a>
         <button
           type="button"
           onClick={() => {
@@ -173,18 +142,12 @@ export default function TextLead({ lead }: { lead: Lead }) {
             window.localStorage.setItem(SAVED_KEY, JSON.stringify({ ...saved(), [pick]: template }));
             setSavedNote(true);
           }}
-          className="text-xs font-bold text-accent hover:underline"
+          className="ml-auto text-xs font-bold text-muted hover:text-accent"
+          title="Use this wording for this message from now on (this computer)"
         >
-          Save as my default
+          {savedNote ? "Saved ✓" : "Save as my default"}
         </button>
-        <button type="button" onClick={() => setEditing(false)} className="text-xs font-bold text-muted hover:text-foreground">
-          Close
-        </button>
-        {savedNote ? <span className="text-xs font-bold text-emerald-700">Saved for next time</span> : null}
       </div>
-      <p className="text-xs text-muted">
-        Opens Messages with this text typed in. Check it and press send. It comes from your own number.
-      </p>
     </div>
   );
 }
