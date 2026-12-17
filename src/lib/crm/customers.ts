@@ -70,6 +70,11 @@ export async function setCustomerStatus(
          cust_closed_at = CASE WHEN $2 IN ('mid_closed', 'high_closed')
                                THEN CASE WHEN $7 OR cust_closed_at IS NULL THEN now() ELSE cust_closed_at END ELSE NULL END,
          cust_call_reminded_at = CASE WHEN $4::timestamptz IS NOT NULL THEN NULL ELSE cust_call_reminded_at END,
+         -- No-show (owner, Dec 16 2026): remember which booked call they missed;
+         -- moving out of No-show clears it.
+         cust_noshow_from = CASE WHEN $2 <> 'no_show' THEN NULL
+                                 WHEN cust_status IN ('mid_call', 'high_call') THEN cust_status
+                                 ELSE cust_noshow_from END,
          updated_at = now()
      WHERE id = $1 RETURNING *`,
     [id, to, days, call?.at ?? null, call?.timeZone ?? null, clear, moving,

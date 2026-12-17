@@ -25,6 +25,7 @@ const ACCENT: Record<CustomerStatusId, string> = {
   no_answer: "bg-amber-400",
   mid_call: "bg-violet-400",
   high_call: "bg-violet-600",
+  no_show: "bg-red-500",
   mid_closed: "bg-emerald-600",
   high_closed: "bg-amber-500",
   not_interested: "bg-slate-500",
@@ -153,6 +154,12 @@ export default function Customers({
                   {Object.keys(lead.customerNotes).length ? (
                     <p className="mt-0.5 mr-1 inline-block rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-bold text-accent">
                       📝 Check-in notes{lead.customerNotes.fit ? ` · ${lead.customerNotes.fit.slice(0, 30)}` : ""}
+                    </p>
+                  ) : null}
+                  {status.id === "no_show" && lead.customerNoShowFrom ? (
+                    <p className="mt-0.5 mr-1 inline-block rounded-md bg-red-100 px-1.5 py-0.5 text-[11px] font-extrabold text-red-700">
+                      🚫 No-show · {lead.customerNoShowFrom === "high_call" ? "High-ticket call" : "Mid-ticket call"}
+                      {lead.customerCallAt ? ` (${formatAppointment(lead.customerCallAt, lead.customerCallTz)})` : ""}
                     </p>
                   ) : null}
                   {lead.customerCallAt && (status.id === "mid_call" || status.id === "high_call") ? (

@@ -1123,3 +1123,9 @@ recorded call first if none is). AI text is marked "(AI, from the call)".
 Opt-in call reviews grade setup → pain → commitment → moving them onto a
 FaceTime/Meet (not closing); check-in reviews grade pain → "I need help /
 accountability" → booking the Google Meet closing call (not pitching).
+
+**Customers No-show column** (owner, Dec 16 2026): `no_show` in
+`CUSTOMER_STATUSES`. Moving a customer there from Mid/High-ticket call booked
+saves which one in `crm_leads.cust_noshow_from` (cleared when they leave
+No-show); the card shows "🚫 No-show · Mid/High-ticket call (time)". The call
+time is kept, and the Text box starts with "missed our scheduled call".

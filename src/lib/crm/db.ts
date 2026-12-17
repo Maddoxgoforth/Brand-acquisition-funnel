@@ -288,6 +288,8 @@ const SCHEMA = [
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_id text`,
   // 🤖 AI notes overview from the customer's calls (callReview.ts).
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_ai_overview jsonb`,
+  // Which strategy call (mid_call / high_call) a No-show customer missed.
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_noshow_from text`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_name text`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_at timestamptz`,
   // When the 15-minute strategy call reminder went out (for cust_call_at).

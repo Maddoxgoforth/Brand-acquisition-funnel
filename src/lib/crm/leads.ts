@@ -90,6 +90,7 @@ export type LeadRow = {
   cust_call_tz?: string | null;
   cust_close_price?: string | number | null;
   cust_ai_overview?: unknown;
+  cust_noshow_from?: string | null;
   cust_cash_collected?: string | number | null;
   cust_payment_split?: string | null;
   created_at: string | Date;
@@ -179,6 +180,8 @@ function toLead(row: LeadRow): Lead {
     customerMovedAt: iso(row.cust_moved_at ?? null),
     customerCallAt: iso(row.cust_call_at ?? null),
     customerCallTz: row.cust_call_tz ?? null,
+    customerNoShowFrom:
+      row.cust_noshow_from === "mid_call" || row.cust_noshow_from === "high_call" ? row.cust_noshow_from : null,
     customerAiOverview:
       row.cust_ai_overview == null
         ? null

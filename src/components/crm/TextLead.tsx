@@ -87,7 +87,7 @@ const smsHref = (lead: Lead, text: string) => `sms:${lead.phoneE164}&body=${enco
 // "missed our scheduled call" after it; customers → "check-in".
 function startingMessage(lead: Lead, available: string[]): string {
   const callAt = lead.customerCallAt ?? lead.appointmentAt;
-  const scheduled = (lead.customerStatus === "mid_call" || lead.customerStatus === "high_call") ||
+  const scheduled = (lead.customerStatus === "mid_call" || lead.customerStatus === "high_call" || lead.customerStatus === "no_show") ||
     (!lead.customerStatus && (lead.status === "callback" || lead.status === "appointment"));
   let id = "optin";
   if (scheduled && callAt) id = new Date(callAt).getTime() < Date.now() ? "missed_scheduled" : "reminder";

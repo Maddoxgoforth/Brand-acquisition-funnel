@@ -213,6 +213,8 @@ export type Lead = {
   // Strategy call time, set when moved to Mid- or High-ticket call booked.
   customerCallAt: string | null;
   customerCallTz: string | null;
+  // Set when moved to No-show from a booked call: which call they missed.
+  customerNoShowFrom: "mid_call" | "high_call" | null;
   // Mid/high-ticket close: total price, cash collected, how payments split.
   customerClosePrice: number | null;
   customerCashCollected: number | null;
@@ -236,6 +238,9 @@ export const CUSTOMER_STATUSES = [
   { id: "no_answer", label: "No answer", hint: "Called, didn't pick up. Try again" },
   { id: "mid_call", label: "Mid-ticket call booked", hint: "Strategy call booked, mid-ticket fit" },
   { id: "high_call", label: "High-ticket call booked", hint: "Strategy call booked, high-ticket fit" },
+  // Owner, Dec 16 2026: missed their strategy call. Cards show which call
+  // they were booked for (customerNoShowFrom).
+  { id: "no_show", label: "No-show", hint: "Missed their strategy call. Rebook them" },
   { id: "mid_closed", label: "Mid-ticket closed", hint: "Bought group coaching" },
   { id: "high_closed", label: "High-ticket closed", hint: "Bought 1-on-1 mentorship" },
   { id: "not_interested", label: "Not interested", hint: "Back to Check-in in 14 days" },
