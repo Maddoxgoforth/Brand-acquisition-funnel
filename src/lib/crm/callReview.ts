@@ -20,7 +20,7 @@ import { query } from "./db";
 
 export const AUTO_REVIEW_MIN_SECONDS = 60;
 
-const CHECKIN_IDS = CHECKIN_NOTE_FIELDS.filter((f) => f.id !== "meet").map((f) => f.id);
+const CHECKIN_IDS: string[] = CHECKIN_NOTE_FIELDS.map((f) => f.id);
 
 const ReviewSchema = z.object({
   summary: z.string(),
@@ -159,6 +159,133 @@ async function fillCheckinNotes(call: CallRow, review: CallReview) {
      WHERE id = $1 AND cust_status IS NOT NULL`,
     [call.lead_id, JSON.stringify(add)]
   );
+}
+
+// "✨ Fill with AI" on a customer's check-in notes (owner, Dec 16 2026).
+// Reads the transcripts of this customer's recorded calls (newest 3; if none
+// has been transcribed yet, reviews the newest recorded call first) and fills
+// either one field (`field`, replacing what's there, since the closer asked)
+// or every empty field (`field` = null). Returns the updated notes.
+// Transcripts of a lead's newest recorded calls (up to `max`). If none has
+// been transcribed yet, reviews (transcribes) the newest recorded one first.
+async function leadTranscripts(leadId: string, max = 3) {
+  const read = () =>
+    query<{ transcript: string; at: string | Date }>(
+      `SELECT data->>'transcript' AS transcript, created_at AS at FROM crm_events
+       WHERE lead_id = $1 AND type = 'call' AND data ? 'transcript'
+       ORDER BY created_at DESC LIMIT $2`,
+      [leadId, max]
+    );
+  let calls = await read();
+  if (!calls.length) {
+    const recorded = await query<{ id: string | number }>(
+      `SELECT id FROM crm_events WHERE lead_id = $1 AND type = 'call' AND data ? 'recordingSid'
+         AND coalesce((data->>'recordingSeconds')::int, 0) >= 20
+       ORDER BY created_at DESC LIMIT 1`,
+      [leadId]
+    );
+    if (!recorded[0]) throw new Error("There's no recorded call with this customer yet.");
+    await reviewCall(Number(recorded[0].id));
+    calls = await read();
+    if (!calls.length) throw new Error("Couldn't get a transcript of their call.");
+  }
+  return calls;
+}
+
+const joinTranscripts = (calls: { transcript: string; at: string | Date }[]) =>
+  calls
+    .map((c) => `Call on ${new Date(c.at).toISOString().slice(0, 10)}:\n${c.transcript}`)
+    .join("\n\n---\n\n")
+    .slice(0, 60000);
+
+// 🤖 AI notes overview (owner, Dec 16 2026): one box above the closer's own
+// check-in notes, with every check-in question answered from the customer's
+// recorded calls plus any extra details worth knowing before the strategy
+// call. Saved in crm_leads.cust_ai_overview; the closer's notes are untouched.
+export type AiOverview = { answers: Record<string, string>; extras: string[]; summary: string; at: string };
+
+export async function aiCheckinOverview(leadId: string): Promise<AiOverview> {
+  const calls = await leadTranscripts(leadId);
+  const lead = await query<{ name: string }>(`SELECT name FROM crm_leads WHERE id = $1 AND cust_status IS NOT NULL`, [leadId]);
+  if (!lead[0]) throw new Error("This lead isn't on the Customers board.");
+  const Schema = z.object({
+    summary: z.string(),
+    answers: z.object(Object.fromEntries(CHECKIN_IDS.map((id) => [id, z.string()])) as Record<string, z.ZodString>),
+    extras: z.array(z.string()).max(8),
+  });
+  const response = await openai().responses.parse({
+    model: process.env.CALL_REVIEW_MODEL || "gpt-4o-mini",
+    input: [
+      {
+        role: "system",
+        content: `You write call notes for a sales team from transcripts of their calls with a customer (${lead[0].name || "the customer"}), who bought Base44 through the team. A closer will read these before a Google Meet strategy call where they offer mid-ticket group coaching or high-ticket 1-on-1 mentorship. Transcripts have no speaker labels.
+"summary": 1-2 sentences on where this person is at and how ready they are for help.
+"answers": what the customer said for each question, in a few words or one short sentence, casual plain English; empty string if it never came up. Never make anything up.
+${CHECKIN_NOTE_FIELDS.map((f) => `- ${f.id}: ${f.label}`).join("\n")}
+"extras": other details that would help close them (pain points in their own words, objections, who else decides (parents, partner), money situation, deadlines, personal stuff they mentioned, best times to reach them). Short bullets. Empty list if nothing.`,
+      },
+      { role: "user", content: joinTranscripts(calls) },
+    ],
+    text: { format: zodTextFormat(Schema, "ai_overview") },
+  });
+  const parsed = response.output_parsed;
+  if (!parsed) throw new Error("The AI didn't return notes.");
+  const overview: AiOverview = { ...parsed, answers: parsed.answers as Record<string, string>, at: new Date().toISOString() };
+  await query(`UPDATE crm_leads SET cust_ai_overview = $2::jsonb, updated_at = now() WHERE id = $1`, [
+    leadId,
+    JSON.stringify(overview),
+  ]);
+  return overview;
+}
+
+export async function aiCheckinNotes(leadId: string, field: string | null): Promise<Record<string, string>> {
+  if (field && !CHECKIN_IDS.includes(field)) throw new Error("Unknown check-in question.");
+  const calls = await leadTranscripts(leadId);
+  const leadRows = await query<{ name: string; cust_notes: Record<string, string> | string | null }>(
+    `SELECT name, cust_notes FROM crm_leads WHERE id = $1 AND cust_status IS NOT NULL`,
+    [leadId]
+  );
+  if (!leadRows[0]) throw new Error("This lead isn't on the Customers board.");
+  const current: Record<string, string> =
+    (typeof leadRows[0].cust_notes === "string" ? JSON.parse(leadRows[0].cust_notes) : leadRows[0].cust_notes) ?? {};
+  const wanted = field ? [field] : CHECKIN_IDS.filter((id) => !(current[id] ?? "").trim());
+  if (!wanted.length) return current;
+
+  const fields = CHECKIN_NOTE_FIELDS.filter((f) => wanted.includes(f.id));
+  const Schema = z.object(Object.fromEntries(fields.map((f) => [f.id, z.string()])) as Record<string, z.ZodString>);
+  const model = process.env.CALL_REVIEW_MODEL || "gpt-4o-mini";
+  const response = await openai().responses.parse({
+    model,
+    input: [
+      {
+        role: "system",
+        content: `You fill in check-in notes for a sales team from transcripts of their calls with a customer (${leadRows[0].name || "the customer"}), who bought Base44 through the team and is being checked in on. Transcripts have no speaker labels. For each field, write what the customer actually said, in a few words or one short sentence, in plain casual English. Use an empty string if it never came up. Never make anything up.
+Fields:
+${fields.map((f) => `- ${f.id}: ${f.label} (${f.placeholder})`).join("\n")}`,
+      },
+      {
+        role: "user",
+        content: joinTranscripts(calls),
+      },
+    ],
+    text: { format: zodTextFormat(Schema, "checkin_notes") },
+  });
+  const out = (response.output_parsed ?? {}) as Record<string, string>;
+  const add: Record<string, string> = {};
+  for (const id of wanted) {
+    const v = (out[id] ?? "").trim();
+    if (v) add[id] = `${v} (AI, from the call)`.slice(0, 4000);
+  }
+  if (!Object.keys(add).length) {
+    throw new Error(field ? "That didn't come up on their calls." : "None of the empty questions came up on their calls.");
+  }
+  const rows = await query<{ cust_notes: Record<string, string> | string }>(
+    `UPDATE crm_leads SET cust_notes = coalesce(cust_notes, '{}'::jsonb) || $2::jsonb, updated_at = now()
+     WHERE id = $1 AND cust_status IS NOT NULL RETURNING cust_notes`,
+    [leadId, JSON.stringify(add)]
+  );
+  const saved = rows[0]?.cust_notes;
+  return (typeof saved === "string" ? JSON.parse(saved) : saved) ?? { ...current, ...add };
 }
 
 // The call event a Twilio CallSid belongs to (for the recording webhook).

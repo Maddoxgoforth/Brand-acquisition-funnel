@@ -286,6 +286,8 @@ const SCHEMA = [
   // Who moved the customer into Mid/High-ticket closed, and when (their
   // commission is a % of cash collected; owner, Dec 16 2026).
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_id text`,
+  // 🤖 AI notes overview from the customer's calls (callReview.ts).
+  `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_ai_overview jsonb`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_by_name text`,
   `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS cust_closed_at timestamptz`,
   // When the 15-minute strategy call reminder went out (for cust_call_at).

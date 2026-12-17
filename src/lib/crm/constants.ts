@@ -220,6 +220,8 @@ export type Lead = {
   // Answers from the 7-day check-in call (CHECKIN_NOTE_FIELDS keys), so
   // whoever runs the strategy call has them.
   customerNotes: Record<string, string>;
+  // 🤖 AI notes overview (answers to every check-in question + extras).
+  customerAiOverview: { answers: Record<string, string>; extras: string[]; summary: string; at: string } | null;
   createdAt: string;
   updatedAt: string;
 };

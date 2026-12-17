@@ -1,7 +1,12 @@
 import { crmRoute, noAccess, readJson } from "@/lib/crm/api";
 import { sessionActor } from "@/lib/crm/auth";
 import { isCustomerStatus, zonedTimeToIso } from "@/lib/crm/constants";
+import { aiCheckinNotes, aiCheckinOverview } from "@/lib/crm/callReview";
+import { getLead } from "@/lib/crm/leads";
 import { NotACustomerError, type CustomerSale, listCustomers, setCustomerNotes, setCustomerStatus } from "@/lib/crm/customers";
+
+// "Fill with AI" may transcribe a call first.
+export const maxDuration = 300;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,6 +29,20 @@ export async function POST(request: Request) {
   return crmRoute(request, async (session) => {
     if (!session.access.customers) return noAccess();
     const b = (await readJson(request)) as Record<string, unknown> | null;
+    // { id, ai: "overview" | "all" | <check-in field id> }: the 🤖 AI notes
+    // overview, or fill empty / one check-in note(s) from their recorded calls
+    // with AI (owner, Dec 16 2026).
+    if (b && typeof b.id === "string" && UUID.test(b.id) && typeof b.ai === "string") {
+      try {
+        if (b.ai === "overview") await aiCheckinOverview(b.id);
+        else await aiCheckinNotes(b.id, b.ai === "all" ? null : b.ai);
+      } catch (e) {
+        return Response.json({ error: e instanceof Error ? e.message : "AI fill failed" }, { status: 400 });
+      }
+      const lead = await getLead(b.id);
+      if (!lead) return Response.json({ error: "Customer not found" }, { status: 404 });
+      return Response.json({ lead });
+    }
     if (b && typeof b.id === "string" && UUID.test(b.id) && b.notes && typeof b.notes === "object") {
       const lead = await setCustomerNotes(b.id, b.notes as Record<string, unknown>);
       if (!lead) return Response.json({ error: "Customer not found" }, { status: 404 });

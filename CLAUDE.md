@@ -1112,3 +1112,14 @@ browser call); only the owner can 🗣️ Whisper (`coach` = closer's CallSid) o
 call and aren't logged as dials. If the room can't be created, the call falls
 back to the direct `<Dial><Number>`. Known difference in room mode: the
 closer's call timer starts at dial, not at pickup.
+
+**Check-in notes AI** (owner, Dec 16 2026; `callReview.ts`, POST
+`/api/crm/customers { id, ai }`): `ai: "overview"` → `aiCheckinOverview`
+writes the 🤖 AI notes box above the notes (summary, every question answered,
+extra details) into `crm_leads.cust_ai_overview`; `ai: "all"` fills only
+empty questions; `ai: <field id>` fills that one question (replaces it).
+All read the customer's newest 3 call transcripts (transcribing the newest
+recorded call first if none is). AI text is marked "(AI, from the call)".
+Opt-in call reviews grade setup → pain → commitment → moving them onto a
+FaceTime/Meet (not closing); check-in reviews grade pain → "I need help /
+accountability" → booking the Google Meet closing call (not pitching).
