@@ -755,6 +755,45 @@ tracked) plus an optional payment-split note (`cust_payment_split`,
 `CustomerSaleDialog`). Enforced in `setCustomerStatus`. **On calls now**
 (Dashboard, everyone): `LiveCallsNow` polls `/api/crm/live-calls` every 5 s.
 
+**Dec 16 2026 additions (owner):**
+- *Mid/high-ticket commission*: `crm_ticket_commission` (% of cash collected
+  per member, Team tab "Mid/high-ticket commission"; Mahamed 20/20 via
+  migration `2026-12-16-mahamed-ticket-commission`). The closer is whoever
+  moved the customer into Mid/High-ticket closed (`cust_closed_by_*`,
+  `cust_closed_at`); lines come from `loadTicketCloses` in `buildLedger`, so
+  they show in Team stats, My pay and closer pay. Analytics: mid/high-ticket
+  cash is part of Total cash collected and profit (`Revenue.ticket`), with
+  its own cards.
+- *Strategy call reminders*: `sendCallReminders` (customers.ts) 15 min before
+  `cust_call_at`: Slack/Discord ping (customer channels) + a Twilio text to
+  the customer (`TWILIO_PHONE_NUMBER`; needs an SMS-capable, A2P-registered
+  number, else it just logs). Runs from listLeads / listCustomers /
+  live-calls polls (CRM must be open somewhere), once per call
+  (`cust_call_reminded_at`, reset when the time changes).
+- *Customers tab access*: `crm_users.can_customers` (default true), Team tab
+  checkbox; `Access.customers` gates the tab and `/api/crm/customers`.
+- *AI call review* (`callReview.ts`): recordings ≥ 60 s are transcribed
+  (OpenAI `gpt-4o-mini-transcribe`, fallback `whisper-1`) and graded
+  (`CALL_REVIEW_MODEL`, default gpt-4o-mini) after the recording webhook
+  (`after()`); any recorded call has an "🤖 AI review" button (POST
+  `/api/crm/leads/[id]/calls/[eventId]/review`). Saved on the call event as
+  `data.review` (JSON string) + `data.transcript`. Check-in calls fill only
+  empty check-in notes, marked "(AI, from the call)".
+- *Auto-dial* (Leads to dial only, `autoDialSetting` in CrmApp, per
+  computer): after a call is wrapped up (outcome picked / panel closed), an
+  8 s countdown calls the next To dial lead (not blocked, has phone, not
+  someone else's, not already called/skipped this session). One call at a
+  time, so it never trips the spam-dial rule.
+- *💬 Text* (`TextLead.tsx`): `sms:` link that opens the closer's Messages
+  with the lead's number and a casual ready message ("yo {name}, saw you
+  just opted in…"); "Edit text" picks/edits templates, "Save as my default"
+  stores per computer (localStorage `crm.textTemplates`).
+- *Daily recap* (`recap.ts`, GET `/api/crm/recap`, header `x-recap-key` =
+  `DAILY_RECAP_KEY`): counts only (no opt-in names). Zapier's "Daily sales
+  recap → #daily-metrics" workflow fetches it at 11:45 PM ET and posts it.
+  It used to parse Discord posts and said 0 after the opt-in embeds were
+  renamed.
+
 Clicking a name opens their KPI analytics (`kpiProfile.ts`, `KpiProfile.tsx`,
 `/api/crm/kpis/[id]`): lead lists, call lengths, stages, outcomes, hours, days,
 every call with its recording. Owner: anyone; members: only themselves.

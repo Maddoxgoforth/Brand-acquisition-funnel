@@ -235,7 +235,7 @@ export async function sendCallReminders(force = false) {
       const first = (c.name || "").trim().split(/\s+/)[0];
       await sendSms(
         c.phone_e164,
-        `Hey${first ? ` ${first}` : ""}! Quick reminder: your strategy call${c.claimed_by_name ? ` with ${c.claimed_by_name.split(" ")[0]}` : ""} is at ${when}, about ${REMIND_BEFORE_MINUTES} minutes from now. Talk soon!`
+        `yo${first ? ` ${first}` : ""}, quick reminder: your strategy call${c.claimed_by_name ? ` with ${c.claimed_by_name.split(" ")[0]}` : ""} is at ${when}, about ${REMIND_BEFORE_MINUTES} min from now. talk soon`
       );
     }
     await query(

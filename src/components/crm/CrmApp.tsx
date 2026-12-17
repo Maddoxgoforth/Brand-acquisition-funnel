@@ -941,7 +941,6 @@ export default function CrmApp({
           onDelete={() => deleteLead(selected)}
           onCall={() => callLead(selected)}
           me={user.id}
-          myName={user.role === "owner" ? "Maddox" : user.name}
           isOwner={user.role === "owner"}
           onClaim={(claim) => claimLead(selected, claim)}
           onBlock={(blocked) => blockLead(selected, blocked)}
