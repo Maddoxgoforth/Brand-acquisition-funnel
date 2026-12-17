@@ -81,12 +81,29 @@ function fill(template: string, lead: Lead) {
 
 const smsHref = (lead: Lead, text: string) => `sms:${lead.phoneE164}&body=${encodeURIComponent(text)}`;
 
+// Which message the box starts with, from where the lead is (owner, Dec 16
+// 2026): To dial → "just opted in"; No answer 1-3 → "tried calling";
+// Callback / Appointment / strategy call → "reminder" before the time,
+// "missed our scheduled call" after it; customers → "check-in".
+function startingMessage(lead: Lead, available: string[]): string {
+  const callAt = lead.customerCallAt ?? lead.appointmentAt;
+  const scheduled = (lead.customerStatus === "mid_call" || lead.customerStatus === "high_call") ||
+    (!lead.customerStatus && (lead.status === "callback" || lead.status === "appointment"));
+  let id = "optin";
+  if (scheduled && callAt) id = new Date(callAt).getTime() < Date.now() ? "missed_scheduled" : "reminder";
+  else if (lead.customerStatus) id = "checkin";
+  else if (lead.status === "new") id = "optin";
+  else if (lead.status.startsWith("no_answer")) id = "tried";
+  else id = "follow_up";
+  return available.includes(id) ? id : available[0];
+}
+
 export default function TextLead({ lead }: { lead: Lead }) {
   const options = DEFAULTS.filter((d) => !d.when || d.when(lead));
   const templateFor = (id: string) =>
     (typeof window !== "undefined" ? saved()[id] : undefined) ?? DEFAULTS.find((d) => d.id === id)!.text;
-  const [pick, setPick] = useState(options[0].id);
-  const [text, setText] = useState(() => fill(templateFor(options[0].id), lead));
+  const [pick, setPick] = useState(() => startingMessage(lead, options.map((o) => o.id)));
+  const [text, setText] = useState(() => fill(templateFor(startingMessage(lead, options.map((o) => o.id))), lead));
   const [savedNote, setSavedNote] = useState(false);
   if (!lead.phoneE164 || lead.blockedAt || lead.status === "do_not_call") return null;
 
