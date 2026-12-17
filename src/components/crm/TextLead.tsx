@@ -16,7 +16,9 @@ import { formatAppointment, type Lead } from "@/lib/crm/constants";
 const SAVED_KEY = "crm.textTemplates";
 const NAME = "{name}";
 
-// {name} becomes the lead's first name. Casual on purpose (owner, Dec 16 2026).
+// {name} becomes the lead's first name, {time} the scheduled call. Casual on
+// purpose (owner, Dec 16 2026). The first one is the main 💬 Text button; the
+// rest are one-click presets under it.
 const DEFAULTS: { id: string; label: string; text: string; when?: (l: Lead) => boolean }[] = [
   {
     id: "optin",
@@ -24,15 +26,32 @@ const DEFAULTS: { id: string; label: string; text: string; when?: (l: Lead) => b
     text: `yo ${NAME}, saw you just opted in for the free course. gonna give you a quick call to get you set up with everything`,
   },
   {
-    id: "missed",
-    label: "Missed your call",
-    text: `yo ${NAME}, just tried calling you about the free course. when's a good time to hop on a quick call?`,
+    id: "tried",
+    label: "Tried calling, no answer",
+    text: `yo ${NAME}, tried calling you a couple times but couldn't get through. when's a good time to call you back?`,
+  },
+  {
+    id: "missed_scheduled",
+    label: "Missed our scheduled call",
+    text: `yo ${NAME}, we had a call set for {time} but i don't think you were able to pick up. when's a good time to try again?`,
+    when: (l) => Boolean(l.customerCallAt ?? l.appointmentAt),
   },
   {
     id: "reminder",
     label: "Call reminder",
     text: `yo ${NAME}, just a reminder about our call {time}. talk soon`,
     when: (l) => Boolean(l.customerCallAt ?? l.appointmentAt),
+  },
+  {
+    id: "calling_now",
+    label: "Calling you now",
+    text: `yo ${NAME}, calling you right now, pick up if you can`,
+  },
+  {
+    id: "follow_up",
+    label: "Following up",
+    text: `yo ${NAME}, just following up. you still want help getting set up with the free course?`,
+    when: (l) => !l.customerStatus,
   },
   {
     id: "checkin",
@@ -79,6 +98,7 @@ export default function TextLead({ lead }: { lead: Lead }) {
 
   if (!editing) {
     return (
+      <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         {/* One click: Messages opens with the first message typed in. */}
         <a
@@ -97,6 +117,20 @@ export default function TextLead({ lead }: { lead: Lead }) {
         >
           ✏️ Edit text
         </button>
+      </div>
+      {/* One-click presets: each opens Messages with that text typed in. */}
+      <div className="flex flex-wrap gap-1.5">
+        {options.slice(1).map((o) => (
+          <a
+            key={o.id}
+            href={smsHref(lead, fill(templateFor(o.id), lead))}
+            title={fill(templateFor(o.id), lead)}
+            className="rounded-full border border-border bg-background px-3 py-1 text-xs font-bold text-muted hover:border-accent hover:text-foreground"
+          >
+            💬 {o.label}
+          </a>
+        ))}
+      </div>
       </div>
     );
   }
