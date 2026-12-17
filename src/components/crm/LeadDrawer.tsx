@@ -18,6 +18,7 @@ import {
 } from "@/lib/crm/constants";
 import CallEntry from "./CallEntry";
 import CheckinNotes from "./CheckinNotes";
+import TextLead from "./TextLead";
 import { crmFetch, timeAgo } from "./api";
 
 export type LeadPatch = Partial<
@@ -100,6 +101,7 @@ export default function LeadDrawer({
   onReschedule,
   onEditClose,
   me,
+  myName,
   isOwner,
   onClaim,
   onBlock,
@@ -117,6 +119,8 @@ export default function LeadDrawer({
   onReschedule: () => void;
   onEditClose: () => void;
   me: string;
+  // First name used in the ready-made texts ("Maddox" for the owner).
+  myName: string;
   isOwner: boolean;
   onClaim: (claim: boolean) => Promise<LeadEvent[] | null>;
   onBlock: (blocked: boolean) => Promise<LeadEvent[] | null>;
@@ -467,6 +471,7 @@ export default function LeadDrawer({
                 Call
               </button>
             </div>
+            <TextLead lead={lead} me={myName} />
             {lead.phone && !lead.phoneE164 ? (
               <p className="text-xs text-danger">
                 This number can&apos;t be dialed as written. Use a 10-digit US number or

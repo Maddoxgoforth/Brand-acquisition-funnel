@@ -55,6 +55,24 @@ type LeadCache = Partial<Record<SourceId, Lead[]>>;
 
 const DIAL_LISTS = SOURCES.filter((s) => s.group === "dial");
 
+// The Leads to dial page's Auto-dial switch, remembered per computer.
+const AUTO_DIAL_KEY = "crm.autoDial";
+const autoDialSetting = {
+  subscribe(onChange: () => void) {
+    window.addEventListener("storage", onChange);
+    window.addEventListener(AUTO_DIAL_KEY, onChange);
+    return () => {
+      window.removeEventListener("storage", onChange);
+      window.removeEventListener(AUTO_DIAL_KEY, onChange);
+    };
+  },
+  isOn: () => window.localStorage.getItem(AUTO_DIAL_KEY) === "1",
+  set(on: boolean) {
+    window.localStorage.setItem(AUTO_DIAL_KEY, on ? "1" : "0");
+    window.dispatchEvent(new Event(AUTO_DIAL_KEY));
+  },
+};
+
 // True when an earlier import left this lead's phone or email sitting in its
 // extra info instead of the real field.
 function hasMisfiledContact(lead: Lead) {
@@ -463,8 +481,72 @@ export default function CrmApp({
     if (!lead.claimedById) {
       putLead({ ...lead, claimedById: user.id, claimedByName: user.name, claimedAt: new Date().toISOString() });
     }
+    autoSeen.current.add(lead.id);
+    setArmed(true);
     dialer.call(lead);
   }
+
+  // ---- Auto-dial (Leads to dial only; owner, Dec 16 2026) -----------------
+  // When it's on, finishing a call (picking its outcome, or closing the
+  // panel) starts an 8-second countdown to the next lead in To dial: not
+  // blocked, has a phone, nobody else on it or claiming it, not already
+  // called or skipped in this session. Calls still go out one at a time, so
+  // they never look like spam dialing. Remembered per computer.
+  const autoDial = useSyncExternalStore(autoDialSetting.subscribe, autoDialSetting.isOn, () => false);
+  const [nextUp, setNextUp] = useState<{ lead: Lead; at: number } | null>(null);
+  // Set when a call starts (or auto-dial is turned on / a lead is skipped):
+  // the next lead gets queued once this one is wrapped up.
+  const [armed, setArmed] = useState(false);
+  const [, setTick] = useState(0);
+  const autoSeen = useRef(new Set<string>());
+  function toggleAutoDial() {
+    const on = !autoDial;
+    autoDialSetting.set(on);
+    setArmed(on);
+    if (!on) setNextUp(null);
+  }
+  const autoDialHere = autoDial && DIAL_LISTS.some((s) => s.id === view);
+  const autoReady = autoDialHere && armed && !nextUp && canCall && !outcomeFor && !booking && !closing && Boolean(leads);
+  useEffect(() => {
+    if (!autoReady || !leads) return;
+    // Queued on the next tick so the board has the outcome the closer just picked.
+    const t = setTimeout(() => {
+      const next = leads.find(
+        (l) =>
+          l.status === "new" &&
+          !l.blockedAt &&
+          l.phone &&
+          !l.liveCall &&
+          (!l.claimedById || l.claimedById === user.id) &&
+          (!onlyMine || l.claimedById === user.id) &&
+          !autoSeen.current.has(l.id)
+      );
+      setArmed(false);
+      if (next) setNextUp({ lead: next, at: Date.now() + 8000 });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [autoReady, leads, onlyMine, user.id]);
+  useEffect(() => {
+    if (!nextUp) return;
+    if (!autoDialHere) {
+      const t = setTimeout(() => setNextUp(null), 0);
+      return () => clearTimeout(t);
+    }
+    const id = setInterval(() => {
+      if (Date.now() >= nextUp.at) {
+        clearInterval(id);
+        const lead = nextUp.lead;
+        setNextUp(null);
+        autoSeen.current.add(lead.id);
+        if (dialer.state.phase === "idle") callLead(lead);
+      } else {
+        setTick((t) => t + 1);
+      }
+    }, 250);
+    return () => clearInterval(id);
+    // callLead is recreated every render; the countdown only depends on nextUp.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextUp, autoDialHere]);
 
   async function deleteLead(lead: Lead) {
     try {
@@ -720,6 +802,18 @@ export default function CrmApp({
               {activeList?.description}
             </p>
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              {inDialGroup ? (
+                <button
+                  type="button"
+                  onClick={toggleAutoDial}
+                  title="When a call ends and you've picked where the lead goes, the next lead in To dial is called after 8 seconds."
+                  className={`rounded-full border px-4 py-2 text-sm font-bold ${
+                    autoDial ? "border-emerald-600 bg-emerald-600 text-white" : "border-border hover:border-accent"
+                  }`}
+                >
+                  🔁 Auto-dial: {autoDial ? "On" : "Off"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setOnlyMine((v) => !v)}
@@ -761,6 +855,48 @@ export default function CrmApp({
               </button>
             </div>
           </div>
+
+          {autoDialHere && nextUp ? (
+            <div className="mx-6 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm">
+              <span className="font-bold text-emerald-900">
+                🔁 Calling {nextUp.lead.name || nextUp.lead.phone} in {Math.max(0, Math.ceil((nextUp.at - Date.now()) / 1000))}s
+              </span>
+              <button
+                type="button"
+                onClick={() => setNextUp({ ...nextUp, at: Date.now() })}
+                className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white"
+              >
+                Call now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  autoSeen.current.add(nextUp.lead.id);
+                  setNextUp(null);
+                  setArmed(true);
+                }}
+                className="rounded-full border border-emerald-600 px-3 py-1 text-xs font-bold text-emerald-800"
+              >
+                Skip this lead
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNextUp(null);
+                }}
+                className="rounded-full border border-border px-3 py-1 text-xs font-bold text-muted"
+              >
+                Pause
+              </button>
+            </div>
+          ) : autoDialHere && canCall && !outcomeFor ? (
+            <div className="mx-6 mb-3 flex items-center gap-3 rounded-xl border border-border px-4 py-2 text-sm text-muted">
+              🔁 Auto-dial is on.
+              <button type="button" onClick={() => setArmed(true)} className="font-bold text-accent hover:underline">
+                Start with the next lead
+              </button>
+            </div>
+          ) : null}
 
           {leads ? (
             <Board
@@ -805,6 +941,7 @@ export default function CrmApp({
           onDelete={() => deleteLead(selected)}
           onCall={() => callLead(selected)}
           me={user.id}
+          myName={user.role === "owner" ? "Maddox" : user.name}
           isOwner={user.role === "owner"}
           onClaim={(claim) => claimLead(selected, claim)}
           onBlock={(blocked) => blockLead(selected, blocked)}

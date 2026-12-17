@@ -1,0 +1,166 @@
+import "server-only";
+
+import OpenAI, { toFile } from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
+import { z } from "zod";
+
+import { CHECKIN_NOTE_FIELDS } from "./constants";
+import { query } from "./db";
+
+// AI call review (owner, Dec 16 2026). For a recorded CRM call: transcribe
+// the Twilio recording with OpenAI, then grade it against what the call is
+// for, and save the result on the call event (data.review, a JSON string;
+// data.transcript). Check-in calls with a customer also fill in any empty
+// check-in notes. Runs on its own for every recorded call of a minute or
+// more (recording webhook), or on demand from the call's "AI review" button.
+//
+// Env: OPENAI_API_KEY (required); CALL_REVIEW_MODEL (default gpt-4o-mini);
+// CALL_TRANSCRIBE_MODEL (default gpt-4o-mini-transcribe, falls back to
+// whisper-1).
+
+export const AUTO_REVIEW_MIN_SECONDS = 60;
+
+const CHECKIN_IDS = CHECKIN_NOTE_FIELDS.filter((f) => f.id !== "meet").map((f) => f.id);
+
+const ReviewSchema = z.object({
+  summary: z.string(),
+  score: z.number().int().min(1).max(10),
+  outcome: z.string(),
+  wentWell: z.array(z.string()).max(5),
+  improve: z.array(z.string()).max(5),
+  objections: z.array(z.string()).max(6),
+  nextStep: z.string(),
+  checkin: z.object(Object.fromEntries(CHECKIN_IDS.map((id) => [id, z.string()])) as Record<string, z.ZodString>),
+});
+
+export type CallReview = z.infer<typeof ReviewSchema> & { model: string; at: string };
+
+const SALES_CALL = `This is a sales call from Maddox's team to a lead who opted in for Maddox's free course (how to sell digital products using AI tools, built with Base44). The goal of the call is to get the lead set up live on the call: sign up for Base44 through the team's link on one of three plans (Builder Monthly, Starter Yearly, Builder Yearly). Yearly plans are preferred. If they can't do it now, the goal is a booked callback with a clear time.
+Grade the closer on: a confident, fast opener and confirming why they opted in; discovery (age, job/income, goals, why they want this, what they've tried); building value in the course and Maddox's results; a smooth transition to the setup; handling objections (money, parents, time, "I need to think about it") without folding; asking for the plan clearly (and offering yearly); and locking in a next step.`;
+
+const CHECKIN_CALL = `This is a 7-day check-in call from Maddox's team to a customer who bought Base44 through the team about a week ago. The goal is to find out how they're doing, why they don't have results yet, and book a strategy call for the mid-ticket (group coaching, 2 group calls a week) or high-ticket (1-on-1 mentorship) program if they're a fit.
+Grade the closer on: rapport, asking what they've done so far, digging into why they're stuck, getting their goal and why it matters, what happens if nothing changes, hours per week and income, whether they're open to investing in help, 1-on-1 vs group, and booking the strategy call with a day and time.`;
+
+function openai() {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new Error("OPENAI_API_KEY isn't set, so calls can't be reviewed.");
+  return new OpenAI({ apiKey: key });
+}
+
+async function downloadRecording(recordingSid: string): Promise<Buffer> {
+  const account = process.env.TWILIO_ACCOUNT_SID ?? "";
+  const auth = Buffer.from(`${account}:${process.env.TWILIO_AUTH_TOKEN ?? ""}`).toString("base64");
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Recordings/${recordingSid}.mp3`, {
+    headers: { Authorization: `Basic ${auth}` },
+  });
+  if (!res.ok) throw new Error(`Couldn't download the recording (Twilio ${res.status})`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function transcribe(client: OpenAI, audio: Buffer): Promise<string> {
+  const models = [process.env.CALL_TRANSCRIBE_MODEL || "gpt-4o-mini-transcribe", "whisper-1"];
+  let last: unknown = null;
+  for (const model of [...new Set(models)]) {
+    try {
+      const out = await client.audio.transcriptions.create({ file: await toFile(audio, "call.mp3"), model });
+      return (out as { text?: string }).text ?? "";
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last instanceof Error ? last : new Error("Transcription failed");
+}
+
+type CallRow = {
+  id: string | number;
+  lead_id: string;
+  data: Record<string, unknown> | string;
+  actor_name: string | null;
+  lead_name: string;
+  cust_status: string | null;
+  cust_notes: Record<string, string> | string | null;
+};
+
+// Reviews one call. Returns the review, or throws with a message to show.
+// `force` re-runs a call that already has one.
+export async function reviewCall(eventId: number, force = false): Promise<CallReview> {
+  // Claim it so the webhook and a button click don't both pay for it.
+  const claimed = await query<CallRow>(
+    `UPDATE crm_events e SET data = e.data || jsonb_build_object('reviewStatus', 'working', 'reviewStartedAt', now()::text)
+     FROM crm_leads l
+     WHERE e.id = $1 AND e.type = 'call' AND l.id = e.lead_id AND e.data ? 'recordingSid'
+       AND ($2 OR NOT e.data ? 'review')
+       AND (coalesce(e.data->>'reviewStatus', '') <> 'working'
+            OR (e.data->>'reviewStartedAt')::timestamptz < now() - interval '5 minutes')
+     RETURNING e.id, e.lead_id, e.data, e.actor_name, l.name AS lead_name, l.cust_status, l.cust_notes`,
+    [eventId, force]
+  );
+  const call = claimed[0];
+  if (!call) throw new Error("This call has no recording, or it's already being reviewed.");
+  const data = typeof call.data === "string" ? JSON.parse(call.data) : call.data;
+  try {
+    const client = openai();
+    const transcript = (await transcribe(client, await downloadRecording(String(data.recordingSid)))).trim();
+    if (transcript.length < 20) throw new Error("The recording has almost no talking in it.");
+    const checkin = Boolean(call.cust_status);
+    const model = process.env.CALL_REVIEW_MODEL || "gpt-4o-mini";
+    const response = await client.responses.parse({
+      model,
+      input: [
+        {
+          role: "system",
+          content: `You review recorded phone calls for a small sales team and coach the closer. ${checkin ? CHECKIN_CALL : SALES_CALL}
+The transcript has both sides mixed together with no speaker labels; work out who is who (the closer is the one who called, from Maddox's team${call.actor_name ? `, named ${call.actor_name}` : ""}; the other person is ${call.lead_name || "the lead"}).
+Be specific and honest, quote short phrases when useful, and keep every point to one short sentence. Score 1-10 (5 = average, 8+ = strong). "outcome" is what actually happened (e.g. "Signed up for Starter Yearly", "Booked a callback for Thursday 4 PM", "Voicemail", "Not interested: no money"). If the call is a voicemail or nobody really talked, say so and give score 1 with empty lists.
+"checkin": ${checkin ? "what the customer said for each field, in a few words, or an empty string if it didn't come up" : "leave every field as an empty string"}.`,
+        },
+        { role: "user", content: transcript.slice(0, 60000) },
+      ],
+      text: { format: zodTextFormat(ReviewSchema, "call_review") },
+    });
+    const parsed = response.output_parsed;
+    if (!parsed) throw new Error("The AI didn't return a review.");
+    const review: CallReview = { ...parsed, model, at: new Date().toISOString() };
+    await query(
+      `UPDATE crm_events SET data = (data - 'reviewStatus' - 'reviewError' - 'reviewStartedAt')
+         || jsonb_build_object('review', $2::text, 'transcript', $3::text)
+       WHERE id = $1`,
+      [eventId, JSON.stringify(review), transcript.slice(0, 20000)]
+    );
+    if (checkin) await fillCheckinNotes(call, review);
+    return review;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Review failed";
+    await query(
+      `UPDATE crm_events SET data = (data - 'reviewStatus' - 'reviewStartedAt') || jsonb_build_object('reviewError', $2::text) WHERE id = $1`,
+      [eventId, message.slice(0, 300)]
+    ).catch(() => {});
+    throw e;
+  }
+}
+
+// Only fills check-in notes that are still empty, so nothing typed by hand
+// is ever overwritten.
+async function fillCheckinNotes(call: CallRow, review: CallReview) {
+  const current = (typeof call.cust_notes === "string" ? JSON.parse(call.cust_notes) : call.cust_notes) ?? {};
+  const add: Record<string, string> = {};
+  for (const id of CHECKIN_IDS) {
+    const v = (review.checkin[id] ?? "").trim();
+    if (v && !(current[id] ?? "").trim()) add[id] = `${v} (AI, from the call)`.slice(0, 4000);
+  }
+  if (!Object.keys(add).length) return;
+  await query(
+    `UPDATE crm_leads SET cust_notes = $2::jsonb || coalesce(cust_notes, '{}'::jsonb), updated_at = now()
+     WHERE id = $1 AND cust_status IS NOT NULL`,
+    [call.lead_id, JSON.stringify(add)]
+  );
+}
+
+// The call event a Twilio CallSid belongs to (for the recording webhook).
+export async function callEventIdBySid(callSid: string): Promise<number | null> {
+  const rows = await query<{ id: string | number }>(
+    `SELECT id FROM crm_events WHERE type = 'call' AND data->>'callSid' = $1 ORDER BY id DESC LIMIT 1`,
+    [callSid]
+  );
+  return rows[0] ? Number(rows[0].id) : null;
+}

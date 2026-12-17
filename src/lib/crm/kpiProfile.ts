@@ -3,7 +3,7 @@ import "server-only";
 import { SOURCES, STATUSES, isOptInSource, type SourceId } from "./constants";
 import { PERSON_ANSWERED, TALKED } from "./answered";
 import { query } from "./db";
-import { COUNTS, KPI, PERSON, SPAM_DIALED, findBursts, type Burst } from "./kpis";
+import { COUNTS, PERSON, SPAM_DIALED, findBursts, type Burst } from "./kpis";
 
 // One person's KPI analytics (KPIs tab → click their name; owner, Nov 29
 // 2026): where the leads they dialed came from, how long they talked, what
