@@ -13,7 +13,7 @@ import { query } from "./db";
 //    matter how long it rang, unless it was spam dialing: part of a run of
 //    burstPeople+ different people within burstSeconds (owner, Dec 16 2026;
 //    before that it had to be answered or ring 10-15+ seconds).
-//  - Talk time: 20 minutes a day (owner, Dec 15 2026; was 10) on calls that pass TALKED (answered.ts; only calls over a minute, owner Dec 16 2026). Shown, no
+//  - Talk time: 30 minutes a day (owner, Dec 17 2026; was 20 from Dec 15, 10 before) on calls that pass TALKED (answered.ts; only calls over a minute, owner Dec 16 2026). Shown, no
 //    strikes (owner hasn't asked for any).
 //  - Quick-dial flag (owner only sees it): 5+ different people in a minute.
 //  - Plan mix: at least 30% yearly plans (Starter Yearly or Builder Yearly)
@@ -37,7 +37,7 @@ export const KPI = {
   strikesToFire: 3,
   countRulesFrom: "2026-11-30",
   optInGraceMinutes: 5,
-  talkMinutesPerDay: 20, // owner, Dec 15 2026 (was 10)
+  talkMinutesPerDay: 30, // owner, Dec 17 2026 (was 20 from Dec 15, 10 before)
   talkMinCallSeconds: TALK_SECONDS,
   burstPeople: 5,
   burstSeconds: 60,

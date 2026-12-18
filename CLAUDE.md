@@ -742,7 +742,7 @@ that it had to be answered or ring 10-15+ s), except spam dialing: calls in a
 60 s window with 5+ different people (`SPAM_DIALED`, same rule as
 `findBursts`). From Nov 30 2026 (`countRulesFrom`) a past lead counts only if no opt-in
 5 min to 7 days old was waiting uncalled when it was dialed (`optInsWaiting` on
-the event). Earlier days keep the old count. Talk time: 20 min/day (owner Dec 15)
+the event). Earlier days keep the old count. Talk time: 30 min/day (owner Dec 17; was 20 from Dec 15)
 on calls passing `TALKED` (`answered.ts`, owner Nov 30: no voicemail or AI screener;
 Dec 16: only calls over a minute, 61+ s), shown but gives no strikes. Owner-only flag for
 5+ different people dialed within 60 s (`findBursts`, last 7 days).
